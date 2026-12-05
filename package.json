@@ -1,5 +1,5 @@
 {
-  "name": "cloudwave",
+  "name": "nymori",
   "productName": "nymori",
   "version": "0.8.0",
   "description": "A desktop SoundCloud client with themes, extensions and Discord Rich Presence",
@@ -76,7 +76,7 @@
     "afterSign": "scripts/vmp-sign.js"
   },
   "author": "nymori",
-  "cloudwave": {
+  "nymori": {
     "apiUrl": "https://cloudwave-api.cloudwave-app.workers.dev"
   }
 }

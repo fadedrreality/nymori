@@ -15,7 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const pkg = require('../package.json');
 
-const API = String(process.env.CLOUDWAVE_API_URL || pkg.cloudwave?.apiUrl || '').replace(/\/+$/, '');
+const API = String(process.env.NYMORI_API_URL || pkg.nymori?.apiUrl || '').replace(/\/+$/, '');
 const UA = `nymori/${pkg.version} (desktop SoundCloud client)`;
 const SIGNIN_TIMEOUT = 5 * 60 * 1000;
 
@@ -127,7 +127,8 @@ async function signIn() {
 
   const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://127.0.0.1');
-    if (u.pathname !== '/cloudwave-auth' || u.searchParams.get('state') !== nonce) {
+    // The one-time state is what proves the answer is ours; the path is whatever the server uses.
+    if (u.searchParams.get('state') !== nonce) {
       res.writeHead(404).end();
       return;
     }
@@ -208,7 +209,7 @@ async function run(kind, fn) {
 
 const backup = () =>
   run('backup', async () => {
-    const data = { app: 'cloudwave', version: 1, savedAt: new Date().toISOString(), ...(await hooks.collect()) };
+    const data = { app: 'nymori', version: 1, savedAt: new Date().toISOString(), ...(await hooks.collect()) };
     if (JSON.stringify(data).length > 500_000) throw new Error('Your themes are too big to back up (500 KB max).');
     await api('PUT', '/backup', data);
     hooks.store.set('cloud.lastBackup', Date.now());
@@ -218,7 +219,7 @@ const restore = () =>
   run('restore', async () => {
     const { data } = await api('GET', '/backup');
     if (!data) throw new Error('No backup on this account yet. Back up from another computer first.');
-    if (data.app !== 'cloudwave') throw new Error('That backup isn’t from nymori.');
+    if (data.app !== 'nymori' && data.app !== 'cloudwave') throw new Error('That backup isn’t from nymori.');
     await hooks.apply(data);
   });
 

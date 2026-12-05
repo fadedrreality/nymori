@@ -1,67 +1,50 @@
-<img src="assets/icon-256.png" width="96" alt="">
+<p align="center"><img src="assets/icon-256.png" width="96" alt=""></p>
 
-# nymori
+<h1 align="center">nymori</h1>
 
-A desktop SoundCloud app for Windows with themes, extensions and Discord status.
+<p align="center">SoundCloud on your desktop, the way you like it.</p>
 
-[![Download nymori for Windows](https://img.shields.io/badge/Download-nymori%20for%20Windows-a78bfa?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/fadedrreality/nymori/releases/latest/download/nymori-Setup.exe)
+<p align="center">
+  <a href="https://github.com/fadedrreality/nymori/releases/latest/download/nymori-Setup.exe"><img src="https://img.shields.io/badge/Download-for%20Windows-a78bfa?style=for-the-badge&logo=windows&logoColor=white" alt="Download for Windows"></a>
+</p>
 
-Always the latest version. After that it updates itself.
+<p align="center"><a href="https://fadedrreality.github.io/nymori/">Website</a></p>
 
-## Features
+## What you get
 
-- Themes and layouts, with a button to swap between nymori's and SoundCloud's interface
-- Its own Home, Search and Library pages, with list or grid view
-- Equalizer, custom shortcuts
-- Extensions: lyrics, stats, speed & pitch, artist blocker, music videos and more
-- Discord "Listening to" status
-- Optional account (Discord sign-in) for backups, a profile and friends
-- Plays protected (DRM) tracks
+- **Your look.** Themes and layouts, or switch back to SoundCloud's own look in one click.
+- **Friends.** See what your friends are playing and listen along with them.
+- **Your profile.** A bio, a banner and your favorite songs.
+- **Extras.** Lyrics, an equalizer, listening stats, playback speed, music videos and more.
+- **Discord.** Shows what you're listening to on your Discord profile.
+- **No ads.**
 
-Not affiliated with SoundCloud.
+## Install
 
-Your SoundCloud login is kept encrypted with Windows (DPAPI), not in the plain cookie file.
+1. Download the installer with the button above.
+2. Open it and follow the steps. Windows may warn you because the app is new. Choose
+   **More info**, then **Run anyway**.
+3. Sign in to SoundCloud inside the app.
 
-## Themes
+nymori updates itself.
 
-A theme is one `.css` file in `%APPDATA%/cloudwave/themes`:
+## Questions
 
-```css
-/**
- * @name My Theme
- * @layout float
- */
-:root { --cw-bg:#111; --cw-surface:#181818; --cw-text:#eee; --cw-muted:#999; --cw-accent:#f50; }
-```
+**Is it safe?** Your SoundCloud login stays on your PC, encrypted by Windows. The code is open
+for anyone to read.
 
-`@layout` can be `classic`, `dock`, `float` or `panel`. To recolor SoundCloud's own pages, override
-its variables on `html.cw-sc body.theme-dark` (`--background-surface-color`, `--special-color`...).
+**Do I need an account?** No. A nymori account (Sign in with Discord) is only for friends,
+profiles and backups.
 
-## Extensions
+**Is it made by SoundCloud?** No. nymori is a fan-made app and isn't connected to SoundCloud.
 
-A folder in `%APPDATA%/cloudwave/extensions` with a `manifest.json` and a `main.js`:
+## For developers
 
-```json
-{ "id": "my-ext", "name": "My Extension", "version": "1.0.0", "main": "main.js", "network": ["lrclib.net"] }
-```
+Themes are `.css` files and extensions are folders with a `manifest.json` and a `main.js`. Put
+them in `%APPDATA%\nymori\themes` or `%APPDATA%\nymori\extensions`. See [`themes`](themes) and
+[`extensions`](extensions) for examples. Extensions use the `nymori` API, for example
+`nymori.on('track', (t) => nymori.toast(t.title))`.
 
-```js
-cloudwave.on('track', (t) => cloudwave.toast(`Now playing ${t.title}`));
-cloudwave.player.next();
-cloudwave.storage.set('key', 'value');
-cloudwave.registerPage({ title: 'My Page', render(el) { el.textContent = 'Hi'; } });
-cloudwave.registerShortcut({ id: 'hi', title: 'Say hi', keys: 'Ctrl+Shift+H', run() {} });
-```
+To run from source: `npm install`, then `npm start`.
 
-See `extensions/lyrics` and `extensions/stats` for full examples. Extensions run inside SoundCloud
-with your login, so only install ones you trust. `cloudwave.fetch()` only reaches the sites listed
-under `network`. Community extensions are reviewed before they're listed, and the app shows what
-they can do before you install them.
-
-## Account server
-
-In `server/`: `npm install`, `npx wrangler login`, create a D1 database named `cloudwave`, run
-`npm run db:init`, add the secrets `DISCORD_CLIENT_SECRET` and `YOUTUBE_API_KEY` with
-`npx wrangler secret put`, then `npm run deploy`. Existing databases: run `npm run db:migrate` once
-before deploying 0.5.0. Put the server address in `package.json`
-(`cloudwave.apiUrl`) and add `<address>/auth/callback` as a redirect in Discord's developer portal.
+License: MIT

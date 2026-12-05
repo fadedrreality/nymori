@@ -27,7 +27,7 @@ const READMES = {
     'Each extension is a folder containing manifest.json:\n\n' +
     '{\n  "id": "my-extension",\n  "name": "My Extension",\n  "version": "1.0.0",\n' +
     '  "description": "Does a thing",\n  "author": "You",\n  "main": "main.js",\n  "style": "style.css"\n}\n\n' +
-    '"main" runs inside the SoundCloud page with a `cloudwave` API object in scope.\n' +
+    '"main" runs inside the SoundCloud page with a `nymori` API object in scope.\n' +
     '"style" is injected as CSS. Both are optional.\n',
 };
 
@@ -140,7 +140,7 @@ function readExtensionsFrom(dir, builtin) {
       description: manifest.description || '',
       author: manifest.author || '',
       enabledByDefault: manifest.enabledByDefault !== false,
-      network: cleanHosts(manifest.network), // the only sites cloudwave.fetch() may reach for it
+      network: cleanHosts(manifest.network), // the only sites nymori.fetch() may reach for it
       main: manifest.main || null,
       builtin,
       js: mainFile ? safeRead(mainFile) : null,

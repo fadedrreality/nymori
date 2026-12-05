@@ -2,9 +2,9 @@
 const cache = new Map(); // track url -> { synced: [{t, text}] | null, plain: string | null }
 // Matches someone marked as wrong ("Wrong lyrics?" in the full-screen player): track url ->
 // [lrclib ids]. Those are skipped from then on, so the next best match shows instead.
-const wrong = () => cloudwave.storage.get('wrong', {});
+const wrong = () => nymori.storage.get('wrong', {});
 
-cloudwave.addStyle(`
+nymori.addStyle(`
   .cw-lyr-head { display:flex; gap:18px; align-items:center; margin-bottom:28px; }
   .cw-lyr-head img { width:84px; height:84px; border-radius:10px; object-fit:cover; background:var(--background-highlight-color,#303030); }
   .cw-lyr-head h1 { font-size:26px; margin:0 0 4px; }
@@ -83,7 +83,7 @@ async function lookup(track) {
     const best = list.map((r) => [score(r), r]).sort((x, y) => y[0] - x[0])[0];
     return best[0] >= minScore ? best[1] : null;
   };
-  const search = (params) => cloudwave.fetch(`https://lrclib.net/api/search?${new URLSearchParams(params)}`);
+  const search = (params) => nymori.fetch(`https://lrclib.net/api/search?${new URLSearchParams(params)}`);
 
   let hit = null;
   try {
@@ -92,7 +92,7 @@ async function lookup(track) {
     // Uploader name didn't match anything: search by title and trust artist/length matching.
     if (!hit) hit = pick(await search({ track_name: title }), 2);
   } catch (e) {
-    cloudwave.log('lookup failed', e);
+    nymori.log('lookup failed', e);
     return { error: true };
   }
   // For sped-up/slowed edits, the lyrics run at the original's pace: scale the clock by
@@ -123,13 +123,13 @@ async function reportWrong(track) {
     // Keep the list from growing forever: only the most recent 500 tracks.
     const keys = Object.keys(all);
     for (const k of keys.slice(0, Math.max(0, keys.length - 500))) delete all[k];
-    cloudwave.storage.set('wrong', all);
+    nymori.storage.set('wrong', all);
   }
   cache.delete(track.url);
   return { id: prev?.id || null, result: await lookup(track) };
 }
 
-cloudwave.provide?.('lyrics', { lookup: (track) => lookup(track), reportWrong: (track) => reportWrong(track) });
+nymori.provide?.('lyrics', { lookup: (track) => lookup(track), reportWrong: (track) => reportWrong(track) });
 
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -138,7 +138,7 @@ const el = (tag, cls, text) => {
   return e;
 };
 
-cloudwave.registerPage({
+nymori.registerPage({
   title: 'Lyrics',
   icon: 'M3 5h12v2H3zm0 4h12v2H3zm0 4h8v2H3zm16-8v8.18A3 3 0 1 0 21 16V7h2V5z',
   render(root) {
@@ -183,7 +183,7 @@ cloudwave.registerPage({
         const box = el('div', 'cw-lyr-lines');
         lineEls = lines.map((l) => box.appendChild(el('div', null, l.text || '♪')));
         body.appendChild(box);
-        highlight(cloudwave.player.getState());
+        highlight(nymori.player.getState());
       } else if (res.plain) {
         body.appendChild(el('div', 'cw-lyr-plain', res.plain));
       } else {
@@ -203,9 +203,9 @@ cloudwave.registerPage({
       lastIdx = idx;
     }
 
-    show(cloudwave.player.getState());
-    const offTrack = cloudwave.on('track', show);
-    const offState = cloudwave.on('state', (s) => (s && s.url === shownUrl ? highlight(s) : null));
+    show(nymori.player.getState());
+    const offTrack = nymori.on('track', show);
+    const offState = nymori.on('state', (s) => (s && s.url === shownUrl ? highlight(s) : null));
     return () => {
       offTrack();
       offState();

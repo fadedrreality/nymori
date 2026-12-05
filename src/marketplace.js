@@ -7,7 +7,7 @@ const cloud = require('./cloud');
 
 const GALLERY_DIR = path.join(__dirname, '..', 'marketplace');
 const MAX_CSS_BYTES = 512 * 1024;
-const GITHUB_TOPIC = 'cloudwave-theme';
+const GITHUB_TOPIC = 'nymori-theme';
 
 let communityCache = null; // { at, items }
 
@@ -54,7 +54,7 @@ async function community({ refresh = false } = {}) {
     const raw = `https://raw.githubusercontent.com/${r.full_name}/${r.default_branch}`;
     return {
       id,
-      name: r.name.replace(/[-_]+/g, ' ').replace(/\b(cloudwave|theme)\b/gi, '').trim() || r.name,
+      name: r.name.replace(/[-_]+/g, ' ').replace(/\b(nymori|theme)\b/gi, '').trim() || r.name,
       description: r.description || '',
       author: r.owner.login,
       stars: r.stargazers_count,
@@ -121,7 +121,8 @@ function uninstall(themeId) {
 // ================================================================ extensions
 
 const EXT_GALLERY_DIR = path.join(GALLERY_DIR, 'extensions');
-const SOURCE_FILE = '.cloudwave-source.json'; // where a marketplace extension came from
+const SOURCE_FILE = '.nymori-source.json'; // where a marketplace extension came from
+const OLD_SOURCE_FILE = '.cloudwave-source.json'; // its name before 0.9.0
 const MAX_EXT_FILE = 1024 * 1024;
 
 const userExtDir = () => content.userDir('extensions');
@@ -138,6 +139,9 @@ function installedExtensions() {
     try {
       const m = JSON.parse(fs.readFileSync(path.join(folder, 'manifest.json'), 'utf8'));
       let source = null;
+      try {
+        if (fs.existsSync(path.join(folder, OLD_SOURCE_FILE))) fs.renameSync(path.join(folder, OLD_SOURCE_FILE), path.join(folder, SOURCE_FILE));
+      } catch {}
       try {
         source = JSON.parse(fs.readFileSync(path.join(folder, SOURCE_FILE), 'utf8'));
       } catch {}

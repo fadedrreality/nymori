@@ -1,6 +1,6 @@
 // Listening stats, recorded locally while nymori plays.
 // A "play" counts once you've listened to 30 seconds of a track (or half of a short one).
-const data = cloudwave.storage.get('data', { since: Date.now(), seconds: 0, tracks: {}, days: {} });
+const data = nymori.storage.get('data', { since: Date.now(), seconds: 0, tracks: {}, days: {} });
 let current = null; // { key, listened, counted }
 let lastTick = 0;
 let dirty = false;
@@ -9,13 +9,13 @@ const dayKey = (d = new Date()) => d.toISOString().slice(0, 10);
 
 function save() {
   if (!dirty) return;
-  cloudwave.storage.set('data', data);
+  nymori.storage.set('data', data);
   dirty = false;
 }
 setInterval(save, 15000);
 window.addEventListener('beforeunload', save);
 
-cloudwave.on('track', (t) => {
+nymori.on('track', (t) => {
   current = t ? { key: t.url || `${t.artist}|${t.title}`, listened: 0, counted: false } : null;
   if (t) {
     const rec = (data.tracks[current.key] ||= { title: t.title, artist: t.artist, artwork: t.artwork, url: t.url, plays: 0, seconds: 0 });
@@ -25,7 +25,7 @@ cloudwave.on('track', (t) => {
   lastTick = Date.now();
 });
 
-cloudwave.on('state', (s) => {
+nymori.on('state', (s) => {
   const now = Date.now();
   const delta = Math.min(5, (now - lastTick) / 1000); // ignore gaps (sleep, reloads)
   lastTick = now;
@@ -47,7 +47,7 @@ cloudwave.on('state', (s) => {
 
 // ------------------------------------------------------------------ page
 
-cloudwave.addStyle(`
+nymori.addStyle(`
   .cw-st h1 { font-size:28px; margin:0 0 4px; }
   .cw-st .sub { color:var(--font-secondary-color,#999); margin:0 0 24px; }
   .cw-st .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin-bottom:28px; }
@@ -162,7 +162,7 @@ function render(root) {
   root.appendChild(box);
 }
 
-cloudwave.registerPage({
+nymori.registerPage({
   title: 'Stats',
   icon: 'M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z',
   render(root) {

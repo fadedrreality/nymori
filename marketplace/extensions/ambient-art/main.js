@@ -2,7 +2,7 @@
 const glow = document.createElement('div');
 glow.id = 'cw-ambient';
 document.body.prepend(glow);
-cloudwave.addStyle(`
+nymori.addStyle(`
   #cw-ambient { position:fixed; inset:-80px; z-index:0; pointer-events:none; background-size:cover; background-position:center;
     filter:blur(90px) saturate(1.6); opacity:0; transition:opacity 1.2s ease, background-image 1.2s ease; }
   #cw-ambient.on { opacity:var(--cw-ambient-strength,.28); }
@@ -24,5 +24,5 @@ function update(t) {
   };
   img.src = art;
 }
-cloudwave.on('track', update);
-update(cloudwave.player.getState());
+nymori.on('track', update);
+update(nymori.player.getState());

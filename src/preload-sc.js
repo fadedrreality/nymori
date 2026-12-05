@@ -1,16 +1,33 @@
 // Preload for the SoundCloud view.
 //  - watches SoundCloud's player bar and reports "now playing" to the main process
 //  - runs player commands from the title bar
-//  - exposes `window.cloudwave`, the API extensions get
+//  - exposes `window.nymori`, the API extensions get
 const { contextBridge, ipcRenderer } = require('electron');
+
+// nymori's features are for SoundCloud's own pages only. The sign-in popups (Apple, Facebook)
+// load this file too; they get nothing.
+const ON_SOUNDCLOUD = location.protocol === 'https:' && /(^|\.)soundcloud\.com$/.test(location.hostname);
+const expose = (name, api) => ON_SOUNDCLOUD && contextBridge.exposeInMainWorld(name, api);
+
+// Versions before 0.9.0 saved these under the app's old name: move them over once.
+if (ON_SOUNDCLOUD) {
+  try {
+    for (const k of Object.keys(localStorage)) {
+      if (!k.startsWith('cloudwave')) continue;
+      const to = 'nymori' + k.slice('cloudwave'.length);
+      if (localStorage.getItem(to) === null) localStorage.setItem(to, localStorage.getItem(k));
+      localStorage.removeItem(k);
+    }
+  } catch {}
+}
 
 // The equalizer has to hook into Web Audio before SoundCloud's own scripts build their audio
 // chain, so it's installed here, at document start, rather than with the rest of the shell.
-try {
+if (ON_SOUNDCLOUD) try {
   const eq = ipcRenderer.sendSync('eq:boot');
   if (eq) contextBridge.executeInMainWorld({ func: (code) => (0, eval)(code), args: [eq] });
 } catch (e) {
-  console.error('[cloudwave] equalizer failed to start', e);
+  console.error('[nymori] equalizer failed to start', e);
 }
 
 const VERSION = '0.8.0';
@@ -133,7 +150,7 @@ function emit(event, data) {
     try {
       fn(data);
     } catch (e) {
-      console.error(`[cloudwave] listener for "${event}" threw:`, e);
+      console.error(`[nymori] listener for "${event}" threw:`, e);
     }
   }
 }
@@ -348,7 +365,7 @@ function runShortcut(id) {
     if (PLAYER_RUN[id]) PLAYER_RUN[id]();
     else extShortcuts.get(id)?.run();
   } catch (e) {
-    console.error(`[cloudwave] shortcut ${id} failed:`, e);
+    console.error(`[nymori] shortcut ${id} failed:`, e);
   }
   setTimeout(poll, 150);
 }
@@ -468,7 +485,7 @@ function openPage(id) {
     const cleanup = page.render(container);
     if (typeof cleanup === 'function') page.cleanup = cleanup;
   } catch (e) {
-    console.error(`[cloudwave] page ${id} failed to render:`, e);
+    console.error(`[nymori] page ${id} failed to render:`, e);
     container.textContent = `This page crashed: ${e && e.message}`;
   }
 }
@@ -509,7 +526,7 @@ function extFetch(token, url, as = 'json') {
 function forExtension(rawId, rawToken) {
   const id = String(rawId);
   const token = String(rawToken || '');
-  const ns = `cloudwave:ext:${id}:`;
+  const ns = `nymori:ext:${id}:`;
   return {
     id,
     version: VERSION,
@@ -548,7 +565,7 @@ function forExtension(rawId, rawToken) {
     fetch: (url, as) => extFetch(token, url, as),
     addStyle(css) {
       const st = document.createElement('style');
-      st.dataset.cloudwaveExt = id;
+      st.dataset.nymoriExt = id;
       st.textContent = String(css);
       (document.head || document.documentElement).appendChild(st);
       return () => st.remove();
@@ -557,7 +574,7 @@ function forExtension(rawId, rawToken) {
   };
 }
 
-contextBridge.exposeInMainWorld('cloudwave', { version: VERSION, forExtension });
+expose('nymori', { version: VERSION, forExtension });
 
 // ---------------------------------------------------------------- the shell bridge
 // Used by nymori's own layouts (src/shell/shell.js, injected by the main process).
@@ -626,7 +643,7 @@ const social = {
 };
 
 const SHELL_CMDS = new Set(['toggle', 'next', 'prev', 'like', 'shuffle', 'repeat', 'mute', 'queue']);
-contextBridge.exposeInMainWorld('cloudwaveShell', {
+expose('nymoriShell', {
   layout: () => layout,
   state: () => readState(),
   user: () => readUser(),

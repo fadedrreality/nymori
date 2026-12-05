@@ -102,7 +102,7 @@ function modelStores() {
     scStoresTried = Date.now();
     try {
       if (!scRequire) {
-        const id = 'cloudwave-models';
+        const id = 'nymori-models';
         window.webpackJsonp?.push([[id], { [id]: (m, e, r) => { scRequire = r; } }, [[id]]]);
       }
       for (const mod of Object.values(scRequire?.c || {})) {
@@ -832,7 +832,7 @@ function gridCard(item, songs) {
 }
 
 // List or grid, remembered per category.
-const VIEW_KEY = 'cloudwave.libraryView';
+const VIEW_KEY = 'nymori.libraryView';
 const views = (() => {
   try {
     return JSON.parse(localStorage.getItem(VIEW_KEY)) || {};
@@ -1455,14 +1455,14 @@ function update() {
   const why = !r ? 'other page' : app.dataset.layout === 'classic' ? 'classic layout' : pageState.active ? 'extension page'
     : scOwnFor === location.href ? 'asked for SoundCloud' : modalOpen() ? 'dialog open' : '';
   const off = !!why;
-  view.dataset.showing = why || 'cloudwave';
+  view.dataset.showing = why || 'nymori';
   let model = null;
   quickGiveUp = false;
   if (!off) {
     try {
       model = r.read();
     } catch (e) {
-      console.error('[cloudwave] reading the page failed', e);
+      console.error('[nymori] reading the page failed', e);
     }
   }
   const key = location.pathname + location.search;
@@ -1526,7 +1526,7 @@ for (const k of ['pushState', 'replaceState']) {
       try {
         update();
       } catch (e) {
-        console.error('[cloudwave] update failed', e);
+        console.error('[nymori] update failed', e);
       }
     }
     return r;

@@ -1,8 +1,8 @@
 // nymori shell: our own navigation, player and window controls, drawn over SoundCloud's page.
 // Injected by the main process into the page (wrapped in a function that receives `css`).
 // It lives in a shadow root so SoundCloud's styles can't reach it; themes style it through
-// --cw-* variables and ::part(). It talks to the app only through window.cloudwaveShell.
-const api = window.cloudwaveShell;
+// --cw-* variables and ::part(). It talks to the app only through window.nymoriShell.
+const api = window.nymoriShell;
 if (!api || document.getElementById('cw-shell')) return;
 
 // ---------------------------------------------------------------- icons (24x24 path data)
@@ -823,7 +823,7 @@ function setLyrics(on) {
   fLyricsBtn.classList.toggle('on', on);
   switchLyricsMode(on && !!lyricsService());
   try {
-    localStorage.setItem('cloudwave:shell:lyrics', on ? '1' : '0');
+    localStorage.setItem('nymori:shell:lyrics', on ? '1' : '0');
   } catch {}
   if (on) loadLyrics();
 }
@@ -960,7 +960,7 @@ api.on('track', () => {
 });
 
 try {
-  if (localStorage.getItem('cloudwave:shell:lyrics') === '1') {
+  if (localStorage.getItem('nymori:shell:lyrics') === '1') {
     full.classList.add('lyrics-on');
     fLyricsBtn.classList.add('on');
   }

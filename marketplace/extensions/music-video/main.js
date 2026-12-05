@@ -16,7 +16,7 @@ const found = new Map(); // track url -> { id, title, channel } | null
 // How loud nymori is right now, as a YouTube volume (0–100, linear like an <audio> element);
 // 0 means muted.
 function volume() {
-  let v = cloudwave.player.getVolume?.();
+  let v = nymori.player.getVolume?.();
   if (!v) {
     // Older nymori: only the 1% slider's position is known.
     const level = parseFloat(localStorage.getItem('cw-volume'));
@@ -30,13 +30,13 @@ async function lookup(track) {
   const key = track.url || `${track.artist}|${track.title}`;
   if (found.has(key)) return found.get(key);
   const q = new URLSearchParams({ artist: track.artist || '', title: track.title || '' });
-  const v = await cloudwave.fetch(`${API}/video?${q}`, 'json');
+  const v = await nymori.fetch(`${API}/video?${q}`, 'json');
   const hit = v && v.id ? { id: v.id, title: v.title, channel: v.channel } : null;
   found.set(key, hit);
   return hit;
 }
 
-cloudwave.addStyle(`
+nymori.addStyle(`
   .cw-mv { max-width: 1100px; margin: 0 auto; }
   .cw-mv h1 { font-size: 28px; margin: 0 0 2px; }
   .cw-mv .sub { color: var(--font-secondary-color, #999); margin: 0 0 18px; }
@@ -51,7 +51,7 @@ cloudwave.addStyle(`
   .cw-mv .meta b { color: var(--font-primary-color, #fff); font-weight: 600; }
 `);
 
-cloudwave.registerPage({
+nymori.registerPage({
   title: 'Video',
   icon: 'M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1m7 4v6l5-3z',
   render(root) {
@@ -92,12 +92,12 @@ cloudwave.registerPage({
       command('unMute');
     }
     const resumeSoundCloud = () => {
-      if (pausedSoundCloud) cloudwave.player.play();
+      if (pausedSoundCloud) nymori.player.play();
       pausedSoundCloud = false;
     };
 
     async function show(autoplay) {
-      const t = cloudwave.player.getState();
+      const t = nymori.player.getState();
       if (!t || !t.title) return say('Play a song, then come back here for its video.');
       const key = t.url || `${t.artist}|${t.title}`;
       if (key === shownFor) return;
@@ -151,8 +151,8 @@ cloudwave.registerPage({
       if (s === 1) {
         // playing: SoundCloud steps aside
         videoPlaying = true;
-        if (cloudwave.player.getState()?.playing) {
-          cloudwave.player.pause();
+        if (nymori.player.getState()?.playing) {
+          nymori.player.pause();
           pausedSoundCloud = true;
         }
       } else if (s === 2) {
@@ -165,15 +165,15 @@ cloudwave.registerPage({
     window.addEventListener('message', onMessage);
 
     // SoundCloud started again (you pressed play, or the next track began): pause the video.
-    const offPlay = cloudwave.on('play', () => {
+    const offPlay = nymori.on('play', () => {
       if (videoPlaying) post({ event: 'command', func: 'pauseVideo', args: [] });
       pausedSoundCloud = false;
     });
     // New song: show its video, without starting it.
-    const offTrack = cloudwave.on('track', () => show(false));
+    const offTrack = nymori.on('track', () => show(false));
     // nymori's volume moved: so does the video's.
-    const offVolume = cloudwave.on('volume', syncVolume);
-    const volTimer = cloudwave.player.getVolume ? 0 : setInterval(syncVolume, 500);
+    const offVolume = nymori.on('volume', syncVolume);
+    const volTimer = nymori.player.getVolume ? 0 : setInterval(syncVolume, 500);
 
     note.textContent = 'Uses nymori’s volume. SoundCloud pauses while the video plays.';
     show(true);

@@ -20,7 +20,7 @@ const REPORTS_TO_HIDE = 5;
 // Ids that would clash with nymori's own extensions.
 const RESERVED = new Set([
   'clean-ui', 'lyrics', 'sleep-timer', 'stats', 'track-notifications',
-  'speed', 'artist-blocker', 'share-timestamp', 'hide-reposts', 'ambient-art', 'music-video', 'cloudwave',
+  'speed', 'artist-blocker', 'share-timestamp', 'hide-reposts', 'ambient-art', 'music-video', 'nymori',
 ]);
 
 class HttpError extends Error {
@@ -75,6 +75,9 @@ async function body(request, max = 1024 * 1024) {
   }
 }
 
+// Who is asking, for per-address limits (hashed, never stored as is).
+const ipKey = async (request) => hex(await sha256(request.headers.get('CF-Connecting-IP') || 'unknown')).slice(0, 16);
+
 const admins = (env) => new Set(String(env.ADMIN_IDS || '').split(',').map((s) => s.trim()).filter(Boolean));
 
 function publicUser(u, env) {
@@ -107,7 +110,8 @@ async function auth(request, env, { optional = false } = {}) {
 
 // ---------------------------------------------------------------- sign-in
 
-async function authStart(url, env) {
+async function authStart(url, request, env) {
+  if (await limited(env, `login:${await ipKey(request)}`, 30, 3600 * 1000)) return page('Too many sign-ins', 'Try again in a bit.', 429);
   const state = url.searchParams.get('state') || '';
   const challenge = url.searchParams.get('challenge') || '';
   const port = Number(url.searchParams.get('port'));
@@ -159,7 +163,8 @@ async function authCallback(url, env) {
 
   const oneTime = randomHex(32);
   await env.DB.prepare('UPDATE logins SET user_id = ?, code = ? WHERE state = ?').bind(me.id, oneTime, state).run();
-  // Hand the one-time code to the nymori app waiting on this PC.
+  // Hand the one-time code to the nymori app waiting on this PC. (The path is one apps before 0.9.0
+  // insist on; newer ones only check the state.)
   return Response.redirect(`http://127.0.0.1:${login.port}/cloudwave-auth?state=${state}&code=${oneTime}`, 302);
 }
 
@@ -282,7 +287,8 @@ async function getExtension(request, env, id, { count }) {
   const row = await env.DB.prepare('SELECT e.*, u.verified FROM extensions e JOIN users u ON u.id = e.owner_id WHERE e.id = ?').bind(id).first();
   const mayPreview = me && (me.admin || me.user.id === row?.owner_id);
   if (!row || (row.status !== 'approved' && !mayPreview)) fail(404, 'Extension not found');
-  if (count && row.status === 'approved') await env.DB.prepare('UPDATE extensions SET installs = installs + 1 WHERE id = ?').bind(id).run();
+  // An install counts once per person (or address) a day, so the number can't be pumped up.
+  if (count && row.status === 'approved' && !(await limited(env, `install:${id}:${me?.user.id || (await ipKey(request))}`, 1, 24 * 3600 * 1000))) await env.DB.prepare('UPDATE extensions SET installs = installs + 1 WHERE id = ?').bind(id).run();
   const { manifest, files } = JSON.parse(row.files);
   return json({ id, version: row.version, status: row.status, verified: !!row.verified, network: parseHosts(row.network), manifest, files });
 }
@@ -716,6 +722,8 @@ async function reportProfile(request, env, id) {
   if (id === me.user.id) fail(400, 'That’s you');
   const reason = line((await body(request, 4096)).reason, 500);
   if (!reason) fail(400, 'Say what is wrong');
+  if (!(await env.DB.prepare('SELECT 1 FROM users WHERE id = ?').bind(id).first())) fail(404, 'No such person');
+  if (await limited(env, `profilereport:${me.user.id}`, 20, 24 * 3600 * 1000)) fail(429, 'You reported a lot today. Try again tomorrow.');
   await env.DB.prepare('INSERT OR REPLACE INTO profile_reports (user_id, reporter, reason, created) VALUES (?, ?, ?, ?)').bind(id, me.user.id, reason, Date.now()).run();
   return json({ ok: true });
 }
@@ -862,9 +870,9 @@ async function route(request, env) {
   let m;
   origin = url.origin;
 
-  if (M === 'GET' && p === '/') return json({ app: 'cloudwave', ok: true });
+  if (M === 'GET' && p === '/') return json({ app: 'nymori', ok: true });
   if (M === 'GET' && (m = /^\/banners\/(\d{5,25})\/(\d{1,15})$/.exec(p))) return serveBanner(env, m[1], m[2]);
-  if (M === 'GET' && p === '/auth/start') return authStart(url, env);
+  if (M === 'GET' && p === '/auth/start') return authStart(url, request, env);
   if (M === 'GET' && p === '/auth/callback') return authCallback(url, env);
   if (M === 'POST' && p === '/auth/token') return authToken(request, env);
   if (M === 'POST' && p === '/auth/logout') {

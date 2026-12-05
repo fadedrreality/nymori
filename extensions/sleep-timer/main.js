@@ -5,16 +5,16 @@ let timer = null;
 function set(minutes) {
   clearTimeout(timer);
   timer = null;
-  if (!minutes) return cloudwave.toast('Sleep timer off');
+  if (!minutes) return nymori.toast('Sleep timer off');
   timer = setTimeout(() => {
-    cloudwave.player.pause();
-    cloudwave.toast('Sleep timer: paused. Good night 🌙', 5000);
+    nymori.player.pause();
+    nymori.toast('Sleep timer: paused. Good night 🌙', 5000);
     idx = -1;
   }, minutes * 60 * 1000);
-  cloudwave.toast(`Sleep timer: pausing in ${minutes} min`);
+  nymori.toast(`Sleep timer: pausing in ${minutes} min`);
 }
 
-cloudwave.registerShortcut({
+nymori.registerShortcut({
   id: 'cycle',
   title: 'Cycle the timer: 15 / 30 / 60 min / off',
   keys: 'Ctrl+Shift+S',

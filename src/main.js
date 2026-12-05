@@ -4,9 +4,20 @@
 //   sc:  soundcloud.com, with a preload that exposes the extension API
 const { app, BaseWindow, BrowserWindow, WebContentsView, ipcMain, shell, nativeTheme, dialog, screen } = require('electron');
 const path = require('path');
-// The app used to be called Cloudwave, and Electron names the data folder after the app. Keep using
-// the old folder so settings, themes, extensions and the SoundCloud login carry over.
-if (!app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', path.join(app.getPath('appData'), 'Cloudwave'));
+// Versions before 0.9.0 kept their data in a folder with the app's old name: move it to
+// %APPDATA%\nymori once, so settings, themes, extensions and the SoundCloud login carry over.
+// If it can't move (another copy of the app still running), keep using it and try next time.
+if (!app.commandLine.hasSwitch('user-data-dir')) {
+  const fs = require('fs');
+  const dir = path.join(app.getPath('appData'), 'nymori');
+  const before = path.join(app.getPath('appData'), 'Cloudwave');
+  if (!fs.existsSync(dir) && fs.existsSync(before)) {
+    try {
+      fs.renameSync(before, dir);
+    } catch {}
+  }
+  app.setPath('userData', fs.existsSync(dir) || !fs.existsSync(before) ? dir : before);
+}
 const store = require('./store');
 const content = require('./content');
 const rpc = require('./rpc');
@@ -30,7 +41,7 @@ const SHELL_DIR = path.join(__dirname, 'shell');
 if (DEV) app.commandLine.appendSwitch('remote-debugging-port', '9229');
 
 // Look like a normal Chrome so sign-in providers don't reject the embedded browser.
-app.userAgentFallback = app.userAgentFallback.replace(/\s(cloudwave|nymori|Electron)\/\S+/gi, '');
+app.userAgentFallback = app.userAgentFallback.replace(/\s(nymori|Electron)\/\S+/gi, '');
 
 let win = null;
 let bar = null;
@@ -100,14 +111,14 @@ function broadcastUpdate(s) {
 async function waitForWidevine() {
   const { components } = require('electron');
   if (!components) {
-    console.warn('[cloudwave] Widevine not available: DRM-protected tracks will not play (see README).');
+    console.warn('[nymori] Widevine not available: DRM-protected tracks will not play (see README).');
     return;
   }
   try {
     await components.whenReady();
-    console.log('[cloudwave] Widevine ready:', components.status());
+    console.log('[nymori] Widevine ready:', components.status());
   } catch (e) {
-    console.error('[cloudwave] Widevine failed to load:', e);
+    console.error('[nymori] Widevine failed to load:', e);
   }
 }
 
@@ -211,7 +222,7 @@ const eqCode = () =>
 ${readShell('eq.js')}
 window.__cwEq.set(${JSON.stringify(store.get('eq'))});
 window.__cwEq.setOutput(${JSON.stringify(store.get('audio')?.output || null)});
-//# sourceURL=cloudwave-shell://eq.js`;
+//# sourceURL=nymori-shell://eq.js`;
 ipcMain.on('eq:boot', (e) => {
   e.returnValue = sc && e.sender === sc.webContents ? eqCode() : null;
 });
@@ -243,7 +254,7 @@ ${readShell('views.js')}
 ${readShell('social.js')}
 })(${JSON.stringify(readShell('shell.css') + readShell('views.css') + readShell('social.css'))});
 ` +
-    '//# sourceURL=cloudwave-shell://shell.js';
+    '//# sourceURL=nymori-shell://shell.js';
   // Not awaited: executeJavaScript can wait for the whole page to finish loading.
   wc.executeJavaScript(code).catch((e) => console.error('[shell]', e));
 }
@@ -259,11 +270,24 @@ function saveWindowState() {
 function setupSoundCloudView() {
   const wc = sc.webContents;
 
-  // Settings → General → "Now playing notifications": whether the page may show Windows
-  // notifications (SoundCloud's own and extensions'). Everything else keeps Electron's default (allowed).
+  // Pages get only what a music player needs: no camera, microphone, location, USB and the like.
+  // Settings → General → "Now playing notifications" decides about notifications.
   const notificationsOn = () => store.get('notifications')?.nowPlaying !== false;
-  wc.session.setPermissionCheckHandler((_wc, permission) => (permission === 'notifications' ? notificationsOn() : true));
-  wc.session.setPermissionRequestHandler((_wc, permission, done) => done(permission === 'notifications' ? notificationsOn() : true));
+  const allowed = (permission) => (permission === 'notifications' ? notificationsOn() : PERMISSIONS.has(permission));
+  // A "media" check only lets it list audio outputs by name; actually using a microphone or camera
+  // is a request, and that's refused.
+  wc.session.setPermissionCheckHandler((_wc, permission) => permission === 'media' || allowed(permission));
+  wc.session.setPermissionRequestHandler((_wc, permission, done) => done(allowed(permission)));
+
+  // The view only ever shows SoundCloud. Anything else opens in the browser instead, so another
+  // site never gets the page's nymori features (friends, profile, extensions).
+  const keepOnSoundCloud = (e) => {
+    if (!e.isMainFrame || isSoundCloud(e.url)) return;
+    e.preventDefault();
+    if (/^https?:\/\//.test(e.url)) shell.openExternal(e.url);
+  };
+  wc.on('will-navigate', keepOnSoundCloud);
+  wc.on('will-redirect', keepOnSoundCloud);
 
   wc.on('did-fail-load', (_e, code, _desc, _url, isMainFrame) => {
     if (!isMainFrame || code === -3) return; // -3 = aborted (normal during navigation)
@@ -296,7 +320,7 @@ function setupSoundCloudView() {
     if (!frame || !/^https:\/\/soundcloud\.com\/n\//.test(frame.url)) return;
     themeFrame(frame);
     // It redraws its player on every screen refresh while music plays; perf.js slows that down.
-    frame.executeJavaScript(`${readShell('perf.js')}\n//# sourceURL=cloudwave-shell://perf.js`).catch(() => {});
+    frame.executeJavaScript(`${readShell('perf.js')}\n//# sourceURL=nymori-shell://perf.js`).catch(() => {});
   });
 
   if (DEV) {
@@ -332,6 +356,10 @@ const POPUP = {
   action: 'allow',
   overrideBrowserWindowOptions: { autoHideMenuBar: true, width: 520, height: 720, backgroundColor: '#ffffff' },
 };
+
+// DRM (Widevine), fullscreen, copying links, and choosing the audio output.
+const PERMISSIONS = new Set(['mediaKeySystem', 'fullscreen', 'clipboard-sanitized-write', 'speaker-selection']);
+const isSoundCloud = (url) => /^https:\/\/([\w-]+\.)*soundcloud\.com(:\d+)?(\/|$)/i.test(String(url || ''));
 
 function hostOf(url) {
   try {
@@ -624,9 +652,10 @@ async function injectExtensions() {
       const token = crypto.randomBytes(18).toString('hex');
       extTokens.set(token, { id: ext.id, network: ext.network });
       const code =
-        `(function(){try{(function(cloudwave){\n${ext.js}\n})(window.cloudwave.forExtension(${id}, ${JSON.stringify(token)}));}` +
-        `catch(e){console.error('[cloudwave] extension ' + ${id} + ' crashed:', e);}})();\n` +
-        `//# sourceURL=cloudwave-ext://${ext.id}/${ext.main}`;
+        // The API is `nymori`; extensions written before 0.9.0 use its old name, so they get both.
+        `(function(){try{(function(nymori, cloudwave){\n${ext.js}\n})(...Array(2).fill(window.nymori.forExtension(${id}, ${JSON.stringify(token)})));}` +
+        `catch(e){console.error('[nymori] extension ' + ${id} + ' crashed:', e);}})();\n` +
+        `//# sourceURL=nymori-ext://${ext.id}/${ext.main}`;
       wc.executeJavaScript(code).catch((e) => console.error(`[extensions] ${ext.id}:`, e));
     }
   }
@@ -696,7 +725,7 @@ ipcMain.on('page:open', (_e, id) => sc?.webContents.send('page:open', String(id)
 
 // ---- network access for extensions: HTTPS GET only, size- and time-limited
 ipcMain.handle('ext:fetch', async (e, token, url, as) => {
-  if (!sc || e.sender !== sc.webContents) throw new Error('not allowed');
+  if (!sc || e.sender !== sc.webContents || !isSoundCloud(e.senderFrame?.url)) throw new Error('not allowed');
   const ext = extTokens.get(String(token));
   if (!ext) throw new Error('not allowed');
   // Only https, and only the sites the extension lists under "network" in its manifest.
@@ -758,7 +787,7 @@ ipcMain.on('lyrics:report', (e, r) => {
 
 // Profiles and friends: the Friends view in the page asks through here (src/social.js checks it all).
 ipcMain.handle('social:call', (e, op, args) => {
-  if (!sc || e.sender !== sc.webContents) throw new Error('not allowed');
+  if (!sc || e.sender !== sc.webContents || !isSoundCloud(e.senderFrame?.url)) throw new Error('not allowed');
   return social.call(String(op), args);
 });
 app.on('before-quit', () => social.stop());
@@ -1068,4 +1097,4 @@ app.on('window-all-closed', () => {
   app.quit();
 });
 
-if (DEV) app.on('ready', () => console.log('[cloudwave] dev mode'));
+if (DEV) app.on('ready', () => console.log('[nymori] dev mode'));
