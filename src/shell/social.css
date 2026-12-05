@@ -215,3 +215,5 @@
 .along > svg { width: 16px; height: 16px; color: var(--ac); }
 .along .sbtn { padding: 4px 12px; font-size: 12px; }
 .app.full-open .along { display: none; }
+
+.along[hidden] { display: none; }

@@ -198,6 +198,7 @@ function back() {
   render();
 }
 socialHooks.open = openSocial;
+socialHooks.playUrl = (url) => playUrl(url); // search suggestions' play buttons (shell.js)
 socialHooks.close = closeSocial;
 socialHooks.isOpen = () => !sv.hidden;
 

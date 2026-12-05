@@ -143,7 +143,152 @@ searchForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const q = searchInput.value.trim();
   if (q) api.search(q);
+  hideSuggest();
   searchInput.blur();
+});
+
+// --- search suggestions: songs, artists and playlists as you type, from SoundCloud's own search
+// (the same one its website uses). Enter with nothing picked still opens the full results.
+const suggest = el('div', 'suggest');
+suggest.hidden = true;
+searchForm.appendChild(suggest);
+// Clicking a suggestion mustn't take the focus from the search box first (that would close it).
+suggest.addEventListener('mousedown', (e) => e.preventDefault());
+
+// SoundCloud's page sends its app id with every API request; we borrow it from there.
+let scClientId = '';
+try {
+  new PerformanceObserver((list) => {
+    for (const e of list.getEntries()) {
+      const m = /^https:\/\/api-v2\.soundcloud\.com\/[^#]*[?&]client_id=([\w-]+)/.exec(e.name);
+      if (m) scClientId = m[1];
+    }
+  }).observe({ type: 'resource', buffered: true });
+} catch {}
+
+const SUGGEST_WAIT = 250; // ms after the last key before asking
+const suggestCache = new Map(); // query -> items, the last 30
+let suggestTimer = 0;
+let suggestSeq = 0;
+let suggestItems = [];
+let suggestSel = -1;
+
+const scUrl = (u) => (typeof u === 'string' && /^https:\/\/soundcloud\.com\/[^\s"'<>]+$/.test(u) ? u : '');
+const scArt = (u) => (typeof u === 'string' && /^https:\/\/i\d*\.sndcdn\.com\/[\w.\-/]+$/.test(u) ? u : '');
+
+async function findSuggestions(q) {
+  const key = q.toLowerCase();
+  if (suggestCache.has(key)) return suggestCache.get(key);
+  if (!scClientId) return [];
+  const r = await fetch(`https://api-v2.soundcloud.com/search?${new URLSearchParams({ q, limit: '20', client_id: scClientId })}`);
+  if (!r.ok) throw new Error(`search ${r.status}`);
+  const all = (await r.json()).collection || [];
+  const of = (kind, n) => all.filter((x) => x && x.kind === kind && scUrl(x.permalink_url)).slice(0, n);
+  const count = (n, one) => `${Number(n || 0).toLocaleString()} ${one}${n === 1 ? '' : 's'}`;
+  const items = [
+    ...of('track', 5).map((x) => ({ kind: 'track', title: x.title, sub: x.user?.username || '', art: scArt(x.artwork_url || x.user?.avatar_url), url: x.permalink_url })),
+    ...of('user', 2).map((x) => ({ kind: 'user', title: x.username, sub: count(x.followers_count, 'follower'), art: scArt(x.avatar_url), url: x.permalink_url })),
+    ...of('playlist', 2).map((x) => ({
+      kind: 'playlist',
+      title: x.title,
+      sub: [x.user?.username, count(x.track_count, 'track')].filter(Boolean).join(' · '),
+      art: scArt(x.artwork_url || x.user?.avatar_url),
+      url: x.permalink_url,
+    })),
+  ];
+  suggestCache.set(key, items);
+  if (suggestCache.size > 30) suggestCache.delete(suggestCache.keys().next().value);
+  return items;
+}
+
+function hideSuggest() {
+  clearTimeout(suggestTimer);
+  suggestSeq++;
+  suggest.hidden = true;
+  suggestItems = [];
+  suggestSel = -1;
+}
+
+function pickSuggestion(item, play) {
+  hideSuggest();
+  searchInput.blur();
+  if (play && socialHooks.playUrl) socialHooks.playUrl(item.url);
+  else api.navigate(new URL(item.url).pathname);
+}
+
+function markSuggestion(i) {
+  suggestSel = i;
+  suggest.querySelectorAll('.sg-row').forEach((r, j) => r.classList.toggle('on', j === i));
+  suggest.querySelector('.sg-row.on')?.scrollIntoView({ block: 'nearest' });
+}
+
+function showSuggestions(q, items) {
+  suggest.replaceChildren();
+  suggestItems = items;
+  suggestSel = -1;
+  if (!items.length) {
+    suggest.append(el('div', 'sg-empty', `No quick results. Press Enter to search for “${q}”.`));
+    suggest.hidden = false;
+    return;
+  }
+  const heads = { track: 'Songs', user: 'Artists', playlist: 'Playlists' };
+  let last = '';
+  items.forEach((item, i) => {
+    if (item.kind !== last) suggest.append(el('div', 'sg-head', heads[item.kind]));
+    last = item.kind;
+    const art = el('div', `sg-art ${item.kind}`);
+    if (item.art) art.style.backgroundImage = `url("${item.art}")`;
+    const row = el('div', 'sg-row', art, el('div', 'sg-text', el('b', '', item.title), el('span', '', item.sub)));
+    if (item.kind === 'track') {
+      const play = btn('sg-play', 'play', 'Play');
+      play.addEventListener('click', (e) => {
+        e.stopPropagation();
+        pickSuggestion(item, true);
+      });
+      row.append(play);
+    }
+    row.addEventListener('click', () => pickSuggestion(item, false));
+    row.addEventListener('mousemove', () => suggestSel !== i && markSuggestion(i));
+    suggest.append(row);
+  });
+  suggest.append(el('div', 'sg-foot', `Enter: all results for “${q}”`));
+  suggest.hidden = false;
+}
+
+function querySuggestions() {
+  clearTimeout(suggestTimer);
+  const q = searchInput.value.trim();
+  if (q.length < 2) return hideSuggest();
+  const seq = ++suggestSeq;
+  suggestTimer = setTimeout(async () => {
+    try {
+      const items = await findSuggestions(q);
+      if (seq === suggestSeq && document.activeElement === host && root.activeElement === searchInput) showSuggestions(q, items);
+    } catch {
+      if (seq === suggestSeq) suggest.hidden = true;
+    }
+  }, suggestCache.has(q.toLowerCase()) ? 0 : SUGGEST_WAIT);
+}
+
+searchInput.addEventListener('input', querySuggestions);
+searchInput.addEventListener('focus', querySuggestions);
+searchInput.addEventListener('blur', hideSuggest);
+searchInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if (!suggest.hidden) hideSuggest();
+    else searchInput.blur();
+    e.preventDefault();
+    return;
+  }
+  if (suggest.hidden || !suggestItems.length) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const n = suggestItems.length;
+    markSuggestion(e.key === 'ArrowDown' ? (suggestSel + 1) % n : (suggestSel - 1 + n) % n);
+  } else if (e.key === 'Enter' && suggestSel >= 0) {
+    e.preventDefault();
+    pickSuggestion(suggestItems[suggestSel], false);
+  }
 });
 const tabs = el('nav', 'tabs');
 tabs.setAttribute('part', 'tabs');
