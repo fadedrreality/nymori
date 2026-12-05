@@ -217,3 +217,7 @@
 .app.full-open .along { display: none; }
 
 .along[hidden] { display: none; }
+
+/* The Friends view slides up a little as it opens. */
+.social:not([hidden]) { animation: s-open .28s cubic-bezier(.2, .8, .2, 1); }
+@keyframes s-open { from { opacity: 0; transform: translateY(10px); } }

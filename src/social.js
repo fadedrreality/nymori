@@ -86,6 +86,24 @@ const OPS = {
   saveFavorites: (items) =>
     cloud.api('PUT', '/me/favorites', { items: (Array.isArray(items) ? items : []).slice(0, 12).map(track).filter(Boolean) }),
   friends: () => cloud.api('GET', '/me/friends'),
+  // The Admin page (the server only answers admins).
+  adminStats: () => cloud.api('GET', '/admin/stats'),
+  adminUsers: (q, filter) =>
+    cloud.api('GET', `/admin/users?${new URLSearchParams({ q: String(q || '').slice(0, 40), filter: ['recent', 'active', 'reported', 'banned', 'verified'].includes(filter) ? filter : 'recent' })}`),
+  adminUser: (uid) => cloud.api('GET', `/admin/users/${id(uid)}`),
+  adminBan: (uid, ban) => cloud.api('POST', `/admin/users/${id(uid)}/${ban ? 'ban' : 'unban'}`, {}),
+  adminVerify: (uid, on) => cloud.api('POST', `/admin/users/${id(uid)}/${on ? 'verify' : 'unverify'}`, {}),
+  adminClear: (uid, what) => cloud.api('POST', `/admin/users/${id(uid)}/clear`, { bio: !!what?.bio, banner: !!what?.banner }),
+  adminSignOut: (uid) => cloud.api('POST', `/admin/users/${id(uid)}/signout`, {}),
+  adminProfileReports: () => cloud.api('GET', '/admin/profile-reports'),
+  adminDismiss: (uid) => cloud.api('DELETE', `/admin/profile-reports/${id(uid)}`),
+  adminLyrics: () => cloud.api('GET', '/admin/lyrics-reports'),
+  adminDismissLyrics: (url) => cloud.api('DELETE', `/admin/lyrics-reports?${new URLSearchParams({ url: String(url || '').slice(0, 300) })}`),
+  adminQueue: () => cloud.api('GET', '/admin/queue'),
+  adminDecide: (extId, approve, note) =>
+    /^[a-z0-9-]{2,40}$/.test(String(extId))
+      ? cloud.api('POST', `/admin/extensions/${extId}/${approve ? 'approve' : 'reject'}`, { note: String(note || '').slice(0, 300) })
+      : Promise.reject(new Error('Invalid extension')),
   search: (q) => cloud.api('GET', `/users/search?q=${encodeURIComponent(String(q || '').slice(0, 40))}`),
   addFriend: (uid) => cloud.api('POST', `/friends/${id(uid)}`),
   removeFriend: (uid) => cloud.api('DELETE', `/friends/${id(uid)}`),

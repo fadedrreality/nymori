@@ -164,12 +164,10 @@ svg { width: 20px; height: 20px; fill: currentColor; flex: none; display: block;
 .time.cur { text-align: right; }
 .bar { position: relative; flex: 1; height: 16px; cursor: pointer; display: flex; align-items: center; touch-action: none; }
 .rail { position: relative; width: 100%; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--tx) 14%, transparent); overflow: hidden; transition: height .12s; }
-.fill { position: absolute; inset: 0; transform-origin: left; transform: scaleX(0); background: linear-gradient(90deg, var(--ac), var(--ac2)); border-radius: inherit; transition: transform .25s linear; }
-.bar.drag .fill { transition: none; }
+.fill { position: absolute; inset: 0; transform-origin: left; transform: scaleX(0); background: linear-gradient(90deg, var(--ac), var(--ac2)); border-radius: inherit; }
 /* The knob rides a full-width track that slides with transform (not `left`): moving it then
    costs no page layout, which matters because it moves several times a second, every frame. */
-.knob-track { position: absolute; inset: 0; pointer-events: none; transform: translateX(0); transition: transform .25s linear; }
-.bar.drag .knob-track { transition: none; }
+.knob-track { position: absolute; inset: 0; pointer-events: none; transform: translateX(0); }
 .knob {
   position: absolute; top: 50%; left: 0; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
   background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); opacity: 0; transition: opacity .12s;
@@ -409,6 +407,9 @@ input.vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height:
   * { transition: none !important; }
 }
 
+/* The progress bar steps 4 times a second without a sliding animation: an animation restarted
+   that often never stops, so the window would redraw nonstop while music plays (8% CPU vs 1%). */
+
 /* ---------------------------------------------------------------- search suggestions */
 .search { position: relative; }
 .suggest {
@@ -432,3 +433,39 @@ input.vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height:
 .suggest .ib.sg-play:hover { background: var(--ac); color: #fff; }
 .sg-empty, .sg-foot { padding: 10px; font-size: 12px; color: var(--mu); }
 .sg-foot { border-top: 1px solid var(--bd); margin-top: 4px; padding: 8px 10px 4px; }
+
+/* ---------------------------------------------------------------- motion
+   One easing for everything, short one-shot animations, and only transform/opacity: cheap to draw,
+   and nothing keeps running once it's done. */
+.app { --ease: cubic-bezier(.2, .8, .2, 1); }
+
+/* Top bar tabs: the highlight slides to the tab you picked. */
+.app[data-layout="float"] .tabs { position: relative; }
+.app[data-layout="float"] .tabs .item { position: relative; z-index: 1; transition: color .25s var(--ease); }
+.app[data-layout="float"] .tabs .item.active { background: transparent; }
+.tabpill { display: none; }
+.app[data-layout="float"] .tabpill {
+  display: block; position: absolute; left: 0; top: 50%; height: 36px; margin-top: -18px; border-radius: 999px;
+  background: var(--tx); opacity: 0; pointer-events: none; z-index: 0;
+}
+.app[data-layout="float"] .tabpill.on { opacity: 1; }
+.app[data-layout="float"] .tabpill.ready { transition: transform .35s var(--ease), width .35s var(--ease), opacity .2s; }
+
+/* A new song's cover fades in. */
+img.fresh { animation: cw-fresh .45s var(--ease); }
+@keyframes cw-fresh { from { opacity: 0; transform: scale(.94); } }
+
+/* Play / pause: a small bounce. */
+.ib.pop { animation: cw-bounce .32s var(--ease); }
+@keyframes cw-bounce { 40% { transform: scale(.86); } 70% { transform: scale(1.06); } }
+
+/* Menus and the search suggestions open with a short drop. */
+.suggest:not([hidden]) { animation: cw-drop .18s var(--ease); transform-origin: top center; }
+@keyframes cw-drop { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
+
+/* Hover: rows and buttons ease instead of snapping. */
+.sg-row { transition: background .15s var(--ease); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

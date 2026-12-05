@@ -7,6 +7,8 @@ if (!api || document.getElementById('cw-shell')) return;
 
 // ---------------------------------------------------------------- icons (24x24 path data)
 const I = {
+  shield: 'M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5zm-1.2 14.2-3.5-3.5 1.4-1.4 2.1 2.1 4.9-4.9 1.4 1.4z',
+  overlay: 'M19 7h-8v6h8V7zm2-4H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H3V5h18v14z',
   home: 'M12 3 3 10.2V21h6.5v-6h5v6H21V10.2z',
   feed: 'M5 4h14a1 1 0 0 1 1 1v3H4V5a1 1 0 0 1 1-1m-1 6h16v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zm3 3v2h6v-2z',
   library: 'M4 4h3v16H4zm5 0h3v16H9zm5.6.6 2.9-.8 4.2 15.4-2.9.8z',
@@ -488,13 +490,14 @@ api.on('shortcut', (action) => {
 });
 const queueBtn = btn('', 'queue', 'Next up', () => api.cmd('queue'));
 const fullBtn = btn('', 'expand', 'Now playing', () => openFull(true));
+const overlayBtn = btn('', 'overlay', 'Overlay: now playing on top of everything (Ctrl+Shift+M)', () => api.overlay());
 
 const player = el(
   'footer',
   'player empty',
   el('div', 'nowp', artBtn, el('div', 'meta', titleEl, artistEl), likeBtn),
   el('div', 'center', el('div', 'ctrls', shuffleBtn, prevBtn, playBtn, nextBtn, repeatBtn), progress),
-  el('div', 'extra', queueBtn, el('div', 'volume', muteBtn, volRange), fullBtn),
+  el('div', 'extra', queueBtn, el('div', 'volume', muteBtn, volRange), overlayBtn, fullBtn),
   el('div', 'idle', 'Pick something to play')
 );
 player.setAttribute('part', 'player');
@@ -598,17 +601,29 @@ function friendsItem() {
   b.addEventListener('click', () => (socialHooks.isOpen() ? socialHooks.close?.() : socialHooks.open?.()));
   return b;
 }
+// Admin: only for admin accounts (admin.js; the server checks every request too).
+function adminItem() {
+  if (!socialHooks.isAdmin?.()) return null;
+  const b = el('button', 'item', icon('shield'), el('span', 'lbl', 'Admin'));
+  b.type = 'button';
+  b.title = 'Admin';
+  b.dataset.id = 'admin';
+  b.setAttribute('part', 'nav-item');
+  b.addEventListener('click', () => (socialHooks.isAdminOpen() ? socialHooks.closeAdmin() : socialHooks.openAdmin()));
+  return b;
+}
 let pageState = api.pages();
 
 function renderNav() {
   navBox.replaceChildren(
     ...NAV.map(navItem),
     friendsItem(),
+    ...[adminItem()].filter(Boolean),
     el('div', 'sect', 'Your music'),
     ...MINE.map(navItem)
   );
   // Top bar: just Home, Library and Friends; extension pages go in the "More" menu.
-  tabs.replaceChildren(...NAV.map(navItem), friendsItem());
+  tabs.replaceChildren(...NAV.map(navItem), friendsItem(), ...[adminItem()].filter(Boolean));
   moreMenu.replaceChildren();
   closeMore();
   if (pageState.pages.length) {
@@ -676,6 +691,7 @@ window.addEventListener('blur', closeMore);
 function fitTabs() {
   tabs.classList.remove('compact');
   if (tabs.scrollWidth > tabs.clientWidth + 1) tabs.classList.add('compact');
+  moveTabPill();
 }
 new ResizeObserver(() => fitTabs()).observe(tabs);
 window.addEventListener('resize', fitTabs);
@@ -683,11 +699,13 @@ window.addEventListener('resize', fitTabs);
 function markActive() {
   const path = location.pathname;
   const active = pageState.active;
-  const social = socialHooks.isOpen();
+  const admin = !!socialHooks.isAdminOpen?.();
+  const social = socialHooks.isOpen() || admin;
   for (const b of root.querySelectorAll('.item')) {
     let on;
-    if (b.dataset.id === FRIENDS.id) {
-      on = social;
+    if (b.dataset.id === 'admin') on = admin;
+    else if (b.dataset.id === FRIENDS.id) {
+      on = social && !admin;
       if (socialHooks.badge) b.dataset.badge = String(socialHooks.badge);
       else delete b.dataset.badge;
     } else if (b.dataset.id === 'more') on = !social && !!active; // an extension page is open
@@ -699,6 +717,20 @@ function markActive() {
     }
     b.classList.toggle('active', on);
   }
+  moveTabPill();
+}
+
+// The top bar's highlight slides from tab to tab instead of jumping.
+const tabPill = el('i', 'tabpill');
+function moveTabPill() {
+  if (tabPill.parentNode !== tabs) tabs.prepend(tabPill);
+  const a = tabs.querySelector('.item.active');
+  tabPill.classList.toggle('on', !!a && !!a.offsetWidth);
+  if (!a || !a.offsetWidth) return;
+  tabPill.style.width = `${a.offsetWidth}px`;
+  tabPill.style.transform = `translateX(${a.offsetLeft}px)`;
+  // First placement (or coming back from hidden): appear in place, don't fly in from the left.
+  if (!tabPill.classList.contains('ready')) requestAnimationFrame(() => tabPill.classList.add('ready'));
 }
 
 let lastPath = location.pathname;
@@ -783,10 +815,23 @@ function render(s) {
     for (const img of [artImg, fullArt]) {
       if (s.artwork) img.src = s.artwork;
       else img.removeAttribute('src');
+      // A new song's cover fades in once it has loaded.
+      img.classList.remove('fresh');
+      if (s.artwork) img.addEventListener('load', () => (void img.offsetWidth, img.classList.add('fresh')), { once: true });
     }
     fullBg.style.backgroundImage = s.artwork ? `url("${s.artwork.replace(/["\\]/g, '')}")` : '';
   }
-  for (const b of [playBtn, fPlay]) setIcon(b, s.playing ? 'pause' : 'play');
+  for (const b of [playBtn, fPlay]) {
+    if (b.dataset.playing !== String(!!s.playing)) {
+      if (b.dataset.playing) {
+        b.classList.remove('pop');
+        void b.offsetWidth;
+        b.classList.add('pop'); // a small bounce when it switches between play and pause
+      }
+      b.dataset.playing = String(!!s.playing);
+      setIcon(b, s.playing ? 'pause' : 'play');
+    }
+  }
   for (const b of [likeBtn, fLike]) {
     setIcon(b, s.liked ? 'heart' : 'heartLine');
     b.classList.toggle('on', !!s.liked);
@@ -815,10 +860,16 @@ function tick() {
     [fBar, fFill, fKnob, fCur],
   ]) {
     if (dragging === b) continue;
+    // Only touch what changed by at least half a pixel: no redraw when nothing visibly moved.
     const frac = dur ? position() / dur : 0;
-    f.style.transform = `scaleX(${frac})`;
-    k.style.transform = `translateX(${frac * 100}%)`;
-    c.textContent = fmt(position());
+    const w = b.clientWidth || 1;
+    if (Math.abs(frac - (b._frac ?? -1)) * w >= 0.5) {
+      b._frac = frac;
+      f.style.transform = `scaleX(${frac})`;
+      k.style.transform = `translateX(${frac * 100}%)`;
+    }
+    const t = fmt(position());
+    if (c.textContent !== t) c.textContent = t;
   }
 }
 setInterval(tick, 250);
@@ -849,6 +900,7 @@ function wireSeek(b, f, k, c) {
     if (dragging !== b) return;
     const frac = fracAt(e);
     dragging = null;
+    b._frac = undefined; // draw it again at the next tick
     b.classList.remove('drag');
     api.cmd('seek', frac);
     if (state) {
@@ -1082,6 +1134,49 @@ function syncLyrics(force) {
   lyrList.style.transform = `translateY(${-lyr.offset}px)`;
 }
 setInterval(() => syncLyrics(false), 100);
+
+// The overlay's lyric line (src/overlay.js), worked out here where the lyrics are, and only
+// while the overlay shows it.
+const ovLyr = { on: false, url: '', lines: null, speed: 1, last: null };
+api.on('overlayLyrics', (on) => {
+  ovLyr.on = on;
+  ovLyr.last = null;
+});
+async function overlayLyricsFor(s) {
+  ovLyr.url = s.url;
+  ovLyr.lines = null;
+  let res = lyricsCache.get(s.url);
+  if (!res && lyricsService()) {
+    try {
+      res = await lyricsService().lookup({ title: s.title, artist: s.artist, url: s.url, duration: s.duration });
+    } catch {
+      res = { error: true };
+    }
+    if (!res?.error) lyricsCache.set(s.url, res);
+  }
+  if (ovLyr.url !== s.url) return;
+  ovLyr.lines = res?.synced?.length ? res.synced : [];
+  ovLyr.speed = res?.speed || 1;
+}
+setInterval(() => {
+  if (!ovLyr.on || !state?.url) return;
+  if (ovLyr.url !== state.url) {
+    overlayLyricsFor(state);
+    ovLyr.last = '';
+    return api.overlayLyric('');
+  }
+  if (!ovLyr.lines) return;
+  const pos = position() * ovLyr.speed + 0.25;
+  let text = '';
+  for (const l of ovLyr.lines) {
+    if (l.t > pos) break;
+    text = l.text || '♪';
+  }
+  if (text !== ovLyr.last) {
+    ovLyr.last = text;
+    api.overlayLyric(text);
+  }
+}, 250);
 
 // Scroll through the lyrics by hand; it snaps back to the current line a few seconds later.
 lyrWrap.addEventListener(

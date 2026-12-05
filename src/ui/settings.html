@@ -139,6 +139,11 @@
   .chip { border: 1px solid var(--cw-border); background: var(--cw-surface); color: var(--cw-muted); border-radius: 999px; padding: 5px 12px; cursor: pointer; font: inherit; font-size: 12.5px; }
   .chip:hover { color: var(--cw-text); border-color: var(--cw-muted); }
   .chip.on { color: var(--cw-accent-text); background: var(--cw-accent); border-color: var(--cw-accent); }
+  .ovsl { gap: 14px; }
+  .ovsl b { width: 110px; }
+  .ovsl input { flex: 1; accent-color: var(--cw-accent); }
+  .ovsl span { width: 44px; text-align: right; color: var(--cw-muted); }
+  .chip.on { color: var(--cw-accent-text); background: var(--cw-accent); border-color: var(--cw-accent); }
   .warn { border: 1px solid #b45309; background: rgba(180,83,9,.12); color: var(--cw-text); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; line-height: 1.5; }
   .segs { display: flex; gap: 10px; flex-wrap: wrap; }
 
@@ -191,6 +196,7 @@
     <button data-tab="eq">Equalizer</button>
     <button data-tab="audio">Audio output</button>
     <button data-tab="shortcuts">Shortcuts</button>
+    <button data-tab="overlay">Overlay</button>
     <button data-tab="market">Marketplace</button>
     <button data-tab="extensions">Extensions</button>
     <button data-tab="discord">Discord</button>
@@ -259,6 +265,26 @@
       <div class="actions"><button class="btn" id="scResetAll">Reset all to defaults</button></div>
       <p class="muted" style="font-size:12.5px;line-height:1.6">Player and extension shortcuts don't fire while you're typing in a text field, unless they use Ctrl or Alt.
         App shortcuts need Ctrl, Alt or an F-key. Giving a shortcut keys that another one already uses takes them from the other one.</p>
+    </section>
+
+    <section id="overlay">
+      <h2>Overlay</h2>
+      <p class="sub">What's playing, in a small widget on top of everything: games, videos, your stream. Changes show up on it right away.</p>
+      <div class="card"><div class="grow"><b>Show the overlay</b><div class="muted">Or press <b>Ctrl+Shift+M</b> anywhere, or the overlay button in the player bar.</div></div>
+        <label class="switch"><input type="checkbox" id="ovOn"><span></span></label></div>
+      <div class="card"><div class="grow"><b>Lock it</b><div class="muted">Clicks go through it to what's underneath (its buttons still work). Unlock it to drag it somewhere else.</div></div>
+        <label class="switch"><input type="checkbox" id="ovLock"><span></span></label></div>
+      <div class="lh">Style</div>
+      <div class="seg" id="ovStyle"><button data-v="card">Card</button><button data-v="pill">Pill</button><button data-v="art">Cover</button></div>
+      <div class="lh">Show</div>
+      <div class="chips" id="ovShow"></div>
+      <div class="lh">Look</div>
+      <div class="card ovsl"><b>Size</b><input type="range" id="ovScale" min="70" max="160" step="5"><span id="ovScaleV"></span></div>
+      <div class="card ovsl"><b>Background</b><input type="range" id="ovOpacity" min="20" max="100" step="5"><span id="ovOpacityV"></span></div>
+      <div class="card ovsl"><b>Corners</b><input type="range" id="ovRadius" min="0" max="32" step="1"><span id="ovRadiusV"></span></div>
+      <div class="card"><div class="grow"><b>Ctrl+Shift+M shortcut</b><div class="muted">Show and hide the overlay from any app.</div></div>
+        <label class="switch"><input type="checkbox" id="ovKey"><span></span></label></div>
+      <div class="actions"><button class="btn" id="ovReset">Move it back to the corner</button></div>
     </section>
 
     <section id="market">
@@ -1246,6 +1272,41 @@
   $('genAuto').onchange = () => cw.invoke('settings:set', 'updates.auto', $('genAuto').checked);
   $('genLogin').onchange = () => cw.invoke('settings:set', 'openAtLogin', $('genLogin').checked);
   $('genNotify').onchange = () => cw.invoke('settings:set', 'notifications.nowPlaying', $('genNotify').checked);
+
+  // ---- Overlay
+  const OV_PARTS = [['cover', 'Cover'], ['title', 'Song and artist'], ['progress', 'Progress bar'], ['controls', 'Buttons'], ['lyric', 'Lyrics line']];
+  let ov = null;
+  const ovSet = (patch) => cw.invoke('overlay:set', patch).then(renderOverlay);
+  function renderOverlay(next) {
+    ov = next;
+    $('ovOn').checked = ov.enabled;
+    $('ovLock').checked = ov.locked;
+    $('ovKey').checked = ov.shortcut;
+    $('ovStyle').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === ov.style));
+    $('ovShow').replaceChildren(...OV_PARTS.map(([k, label]) => {
+      const c = document.createElement('button');
+      c.className = 'chip' + (ov.show[k] ? ' on' : '');
+      c.textContent = label;
+      c.onclick = () => ovSet({ show: { [k]: !ov.show[k] } });
+      return c;
+    }));
+    $('ovScale').value = Math.round(ov.scale * 100);
+    $('ovScaleV').textContent = `${Math.round(ov.scale * 100)}%`;
+    $('ovOpacity').value = Math.round(ov.opacity * 100);
+    $('ovOpacityV').textContent = `${Math.round(ov.opacity * 100)}%`;
+    $('ovRadius').value = ov.radius;
+    $('ovRadiusV').textContent = `${ov.radius}px`;
+  }
+  $('ovOn').onchange = () => ovSet({ enabled: $('ovOn').checked });
+  $('ovLock').onchange = () => ovSet({ locked: $('ovLock').checked });
+  $('ovKey').onchange = () => ovSet({ shortcut: $('ovKey').checked });
+  $('ovStyle').querySelectorAll('button').forEach((b) => (b.onclick = () => ovSet({ style: b.dataset.v })));
+  $('ovScale').oninput = () => ovSet({ scale: $('ovScale').value / 100 });
+  $('ovOpacity').oninput = () => ovSet({ opacity: $('ovOpacity').value / 100 });
+  $('ovRadius').oninput = () => ovSet({ radius: Number($('ovRadius').value) });
+  $('ovReset').onclick = () => ovSet({ resetPosition: true });
+  cw.invoke('overlay:get').then(renderOverlay);
+  cw.on('overlay:settings', renderOverlay);
   $('genShowInstall').onclick = () => cw.send('app:showInstall');
   $('genShowData').onclick = () => cw.send('app:showData');
   $('genUninstall').onclick = () => cw.invoke('app:uninstall');

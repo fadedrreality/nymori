@@ -739,10 +739,154 @@ async function adminProfileReports(request, env) {
   return json(results);
 }
 
+// ---------------------------------------------------------------- admin panel
+// The Admin page in the app: how nymori is doing, finding people, and acting on reports.
+
+async function adminOnly(request, env) {
+  const me = await auth(request, env);
+  if (!me.admin) fail(403, 'Admins only');
+  return me;
+}
+
+async function adminStats(request, env) {
+  await adminOnly(request, env);
+  const now = Date.now();
+  const day = 24 * 3600 * 1000;
+  const n = (sql, ...args) => env.DB.prepare(sql).bind(...args);
+  const [totals, signups, top] = await env.DB.batch([
+    n(`SELECT
+        (SELECT COUNT(*) FROM users) AS users,
+        (SELECT COUNT(*) FROM users WHERE created > ?1) AS new24h,
+        (SELECT COUNT(*) FROM users WHERE created > ?2) AS new7d,
+        (SELECT COUNT(DISTINCT user_id) FROM sessions WHERE last_used > ?1) AS active24h,
+        (SELECT COUNT(DISTINCT user_id) FROM sessions WHERE last_used > ?2) AS active7d,
+        (SELECT COUNT(*) FROM presence WHERE updated > ?3) AS online,
+        (SELECT COUNT(*) FROM presence WHERE updated > ?3 AND playing = 1) AS playing,
+        (SELECT COUNT(*) FROM listeners WHERE seen > ?4) AS listeningAlong,
+        (SELECT COUNT(*) FROM friends WHERE accepted = 1) AS friendships,
+        (SELECT COUNT(*) FROM friends WHERE accepted = 0) AS requests,
+        (SELECT COUNT(*) FROM users WHERE banned = 1) AS banned,
+        (SELECT COUNT(*) FROM users WHERE verified = 1) AS verified,
+        (SELECT COUNT(*) FROM extensions WHERE status = 'approved') AS extensions,
+        (SELECT COUNT(*) FROM extensions WHERE status = 'pending') AS pendingExtensions,
+        (SELECT COUNT(DISTINCT user_id) FROM profile_reports) AS reportedPeople,
+        (SELECT COUNT(DISTINCT ext_id) FROM reports) AS reportedExtensions,
+        (SELECT COUNT(DISTINCT url) FROM lyrics_reports) AS lyricsReports,
+        (SELECT COUNT(*) FROM banners) AS banners,
+        (SELECT COUNT(*) FROM sc_links WHERE verified = 1) AS soundcloudLinks`,
+      now - day, now - 7 * day, now - LIVE_MS, now - LISTENER_MS),
+    n(`SELECT CAST((created - ?1) / ?2 AS INTEGER) AS d, COUNT(*) AS n FROM users WHERE created > ?1 GROUP BY d`, now - 14 * day, day),
+    n(`SELECT url, MAX(title) AS title, MAX(artist) AS artist, SUM(n) AS plays, COUNT(DISTINCT user_id) AS people
+       FROM plays WHERE month = ? GROUP BY url ORDER BY people DESC, plays DESC LIMIT 5`, thisMonth()),
+  ]);
+  const perDay = Array(14).fill(0);
+  for (const r of signups.results) if (r.d >= 0 && r.d < 14) perDay[r.d] = r.n;
+  return json({ at: now, ...totals.results[0], signupsByDay: perDay, topTracks: top.results });
+}
+
+// Finding people: by name or id, or a list (newest, reported, banned, recently active).
+async function adminUsers(url, request, env) {
+  await adminOnly(request, env);
+  const q = line(url.searchParams.get('q'), 40);
+  const filter = url.searchParams.get('filter') || 'recent';
+  const where = [];
+  const args = [];
+  if (q) {
+    where.push(`(u.id = ? OR u.username LIKE ? ESCAPE '\\' OR u.display_name LIKE ? ESCAPE '\\')`);
+    const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    args.push(q, like, like);
+  }
+  if (filter === 'banned') where.push('u.banned = 1');
+  if (filter === 'reported') where.push('u.id IN (SELECT user_id FROM profile_reports)');
+  if (filter === 'verified') where.push('u.verified = 1');
+  const order = filter === 'active' ? 'last_seen DESC' : filter === 'reported' ? 'reports DESC, u.created DESC' : 'u.created DESC';
+  const { results } = await env.DB.prepare(
+    `SELECT u.id, u.username, u.display_name, u.avatar, u.created, u.banned, u.verified,
+       (SELECT MAX(last_used) FROM sessions s WHERE s.user_id = u.id) AS last_seen,
+       (SELECT COUNT(*) FROM profile_reports r WHERE r.user_id = u.id) AS reports
+     FROM users u ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${order} LIMIT 50`
+  ).bind(...args).all();
+  return json(results.map((r) => ({
+    ...publicUser(r, env), created: r.created, lastSeen: r.last_seen || 0, banned: !!r.banned, verified: !!r.verified, reports: r.reports,
+  })));
+}
+
+async function adminUser(request, env, id) {
+  await adminOnly(request, env);
+  const r = await env.DB.prepare(
+    `SELECT u.*, p.bio, p.banner, p.private, p.share_activity, b.updated AS banner_ver,
+       (SELECT MAX(last_used) FROM sessions s WHERE s.user_id = u.id) AS last_seen,
+       (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id) AS sessions,
+       (SELECT COUNT(*) FROM friends f WHERE f.accepted = 1 AND (f.from_id = u.id OR f.to_id = u.id)) AS friends
+     FROM users u LEFT JOIN profiles p ON p.user_id = u.id LEFT JOIN banners b ON b.user_id = u.id WHERE u.id = ?`
+  ).bind(id).first();
+  if (!r) fail(404, 'No such person');
+  const [reports, exts, sc, pr] = await env.DB.batch([
+    env.DB.prepare(`SELECT r.reason, r.created, r.reporter, u.username AS reporter_name FROM profile_reports r LEFT JOIN users u ON u.id = r.reporter
+       WHERE r.user_id = ? ORDER BY r.created DESC LIMIT 50`).bind(id),
+    env.DB.prepare('SELECT id, name, status, installs FROM extensions WHERE owner_id = ? ORDER BY updated DESC').bind(id),
+    env.DB.prepare('SELECT permalink, verified, shown FROM sc_links WHERE user_id = ?').bind(id),
+    env.DB.prepare('SELECT * FROM presence WHERE user_id = ?').bind(id),
+  ]);
+  return json({
+    ...publicUser(r, env),
+    created: r.created,
+    lastSeen: r.last_seen || 0,
+    sessions: r.sessions,
+    friends: r.friends,
+    banned: !!r.banned,
+    verified: !!r.verified,
+    bio: r.bio || '',
+    banner: r.banner || 'aurora',
+    bannerImage: bannerUrl(r.id, r.banner_ver),
+    private: !!r.private,
+    soundcloud: sc.results[0]?.verified ? `https://soundcloud.com/${sc.results[0].permalink}` : '',
+    nowPlaying: presenceOut(pr.results[0]),
+    reports: reports.results.map((x) => ({ reason: x.reason, created: x.created, reporter: x.reporter_name || x.reporter })),
+    extensions: exts.results,
+  });
+}
+
+// Moderation: clear someone's bio and/or uploaded banner (what reports are usually about).
+async function adminClear(request, env, id) {
+  await adminOnly(request, env);
+  const { bio, banner } = await body(request, 1024);
+  const steps = [];
+  if (bio) steps.push(env.DB.prepare("UPDATE profiles SET bio = '' WHERE user_id = ?").bind(id));
+  if (banner) {
+    steps.push(env.DB.prepare('DELETE FROM banners WHERE user_id = ?').bind(id));
+    steps.push(env.DB.prepare("UPDATE profiles SET banner = 'aurora', banner_art = NULL WHERE user_id = ?").bind(id));
+  }
+  if (steps.length) await env.DB.batch(steps);
+  return json({ ok: true });
+}
+
+// Sign someone out everywhere (their sessions end; they can sign in again unless banned).
+async function adminSignOut(request, env, id) {
+  await adminOnly(request, env);
+  const r = await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id).run();
+  return json({ ok: true, ended: r.meta.changes });
+}
+
+async function adminDismissProfileReports(request, env, id) {
+  await adminOnly(request, env);
+  await env.DB.prepare('DELETE FROM profile_reports WHERE user_id = ?').bind(id).run();
+  return json({ ok: true });
+}
+
+async function adminDismissLyrics(url, request, env) {
+  await adminOnly(request, env);
+  const track = String(url.searchParams.get('url') || '');
+  if (!/^https:\/\/soundcloud\.com\//.test(track)) fail(400, 'Which track?');
+  await env.DB.prepare('DELETE FROM lyrics_reports WHERE url = ?').bind(track).run();
+  return json({ ok: true });
+}
+
 // Ban: hides the person everywhere (profile, search, friends' lists) and blocks their sign-in.
 async function adminBan(request, env, id, ban) {
   const me = await auth(request, env);
   if (!me.admin) fail(403, 'Admins only');
+  if (ban && admins(env).has(id)) fail(400, 'Admins can’t be banned');
   const r = await env.DB.prepare('UPDATE users SET banned = ? WHERE id = ?').bind(ban ? 1 : 0, id).run();
   if (!r.meta.changes) fail(404, 'No such person');
   if (ban) {
@@ -935,6 +1079,13 @@ async function route(request, env) {
     if (M === 'DELETE') return removeFriend(request, env, userId(m[1]));
   }
   if (M === 'GET' && p === '/admin/profile-reports') return adminProfileReports(request, env);
+  if (M === 'GET' && p === '/admin/stats') return adminStats(request, env);
+  if (M === 'GET' && p === '/admin/users') return adminUsers(url, request, env);
+  if (M === 'GET' && (m = /^\/admin\/users\/([^/]+)$/.exec(p))) return adminUser(request, env, userId(m[1]));
+  if (M === 'POST' && (m = /^\/admin\/users\/([^/]+)\/clear$/.exec(p))) return adminClear(request, env, userId(m[1]));
+  if (M === 'POST' && (m = /^\/admin\/users\/([^/]+)\/signout$/.exec(p))) return adminSignOut(request, env, userId(m[1]));
+  if (M === 'DELETE' && (m = /^\/admin\/profile-reports\/([^/]+)$/.exec(p))) return adminDismissProfileReports(request, env, userId(m[1]));
+  if (M === 'DELETE' && p === '/admin/lyrics-reports') return adminDismissLyrics(url, request, env);
   if (M === 'POST' && (m = /^\/admin\/users\/([^/]+)\/(ban|unban)$/.exec(p))) return adminBan(request, env, userId(m[1]), m[2] === 'ban');
 
   if (M === 'GET' && p === '/video') return findVideo(url, request, env);

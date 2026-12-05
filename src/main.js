@@ -28,6 +28,7 @@ const vault = require('./token-vault');
 const cloud = require('./cloud');
 const shortcuts = require('./shortcuts');
 const social = require('./social');
+const overlay = require('./overlay');
 const fs = require('fs');
 const crypto = require('crypto');
 
@@ -44,7 +45,7 @@ if (DEV) app.commandLine.appendSwitch('remote-debugging-port', '9229');
 app.userAgentFallback = app.userAgentFallback.replace(/\s(nymori|Electron)\/\S+/gi, '');
 
 let win = null;
-let bar = null;
+let bar = null; // made when first needed (see layout())
 let sc = null;
 let settingsWin = null;
 let nowPlaying = null;
@@ -87,6 +88,10 @@ async function start() {
   cloud.init({ store, collect: collectBackup, apply: applyBackup }).catch(() => {});
   nativeTheme.themeSource = content.getTheme(store.get('theme'))?.scheme || 'dark'; // dark before first paint
   createMainWindow({ hidden: !!splash });
+  overlay.init({
+    lyricsWanted: (on) => sc && !sc.webContents.isDestroyed() && sc.webContents.send('overlay:lyrics', on),
+    changed: (s) => broadcastUi('overlay:settings', s),
+  });
   if (splash) {
     // Swap the splash for the main window once SoundCloud has painted (or after 8s regardless).
     const reveal = () => {
@@ -141,15 +146,11 @@ function createMainWindow({ hidden = false } = {}) {
   });
   if (ws.maximized) win.maximize();
 
-  bar = new WebContentsView({
-    webPreferences: { preload: path.join(__dirname, 'preload-ui.js'), contextIsolation: true, sandbox: true },
-  });
   sc = new WebContentsView({
     webPreferences: { preload: path.join(__dirname, 'preload-sc.js'), contextIsolation: true, sandbox: true },
   });
   sc.setBackgroundColor('#101014');
   win.contentView.addChildView(sc);
-  win.contentView.addChildView(bar);
   layout();
 
   win.on('resize', layout);
@@ -166,7 +167,6 @@ function createMainWindow({ hidden = false } = {}) {
     if (settingsWin && !settingsWin.isDestroyed()) settingsWin.close();
   });
 
-  bar.webContents.loadFile(path.join(__dirname, 'ui', 'titlebar.html'));
   setupSoundCloudView();
   // Before the first request: ad blocker on (so no ads slip through) and the login restored from
   // the encrypted vault.
@@ -176,7 +176,7 @@ function createMainWindow({ hidden = false } = {}) {
     vault.init(ses).catch((e) => console.error('[vault]', e)),
   ]).finally(() => sc && sc.webContents.loadURL(SC_HOME));
 
-  for (const wc of [bar.webContents, sc.webContents]) wc.on('before-input-event', handleShortcuts);
+  sc.webContents.on('before-input-event', handleShortcuts);
 }
 
 // ---------------------------------------------------------------- layouts
@@ -198,8 +198,21 @@ function layout() {
   if (!win) return;
   const [width, height] = win.getContentSize();
   const top = usesShell() ? 0 : BAR_HEIGHT;
-  bar.setVisible(top > 0);
-  bar.setBounds({ x: 0, y: 0, width, height: BAR_HEIGHT });
+  // The title bar is only for the classic layout (and when SoundCloud can't load). The others draw
+  // their own, so it isn't made until it's needed: one less page in memory (about 60 MB).
+  if (top > 0 && !bar) {
+    bar = new WebContentsView({
+      webPreferences: { preload: path.join(__dirname, 'preload-ui.js'), contextIsolation: true, sandbox: true },
+    });
+    win.contentView.addChildView(bar);
+    bar.webContents.on('before-input-event', handleShortcuts);
+    bar.webContents.once('did-finish-load', () => bar?.webContents.send('win:state', { maximized: !!win?.isMaximized() }));
+    bar.webContents.loadFile(path.join(__dirname, 'ui', 'titlebar.html'));
+  }
+  if (bar) {
+    bar.setVisible(top > 0);
+    bar.setBounds({ x: 0, y: 0, width, height: BAR_HEIGHT });
+  }
   sc.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
 }
 
@@ -252,7 +265,8 @@ async function injectShell() {
 ${readShell('shell.js')}
 ${readShell('views.js')}
 ${readShell('social.js')}
-})(${JSON.stringify(readShell('shell.css') + readShell('views.css') + readShell('social.css'))});
+${readShell('admin.js')}
+})(${JSON.stringify(readShell('shell.css') + readShell('views.css') + readShell('social.css') + readShell('admin.css'))});
 ` +
     '//# sourceURL=nymori-shell://shell.js';
   // Not awaited: executeJavaScript can wait for the whole page to finish loading.
@@ -308,6 +322,8 @@ function setupSoundCloudView() {
     await applyThemeToSoundCloud();
     await injectShell();
     await injectExtensions();
+    const ov = overlay.settings();
+    wc.send('overlay:lyrics', ov.enabled && ov.show.lyric);
   });
 
   wc.on('page-title-updated', () => updateWindowTitle());
@@ -662,7 +678,7 @@ async function injectExtensions() {
 }
 
 function broadcastUi(channel, ...args) {
-  for (const w of [bar?.webContents, settingsWin?.webContents]) {
+  for (const w of [bar?.webContents, settingsWin?.webContents, overlay.webContents]) {
     if (w && !w.isDestroyed()) w.send(channel, ...args);
   }
 }
@@ -700,6 +716,7 @@ ipcMain.on('player:cmd', (_e, cmd) => {
 ipcMain.on('np:update', (e, data) => {
   if (!sc || e.sender !== sc.webContents) return;
   nowPlaying = data;
+  rememberSpot(data);
   rpc.update(data);
   social.onPlayer(data);
   broadcastUi('np', data);
@@ -791,6 +808,12 @@ ipcMain.handle('social:call', (e, op, args) => {
   return social.call(String(op), args);
 });
 app.on('before-quit', () => social.stop());
+app.on('will-quit', () => overlay.stop());
+
+// The now-playing overlay (src/overlay.js): the page's button toggles it, and the page works out
+// the current lyric line for it (it has the lyrics).
+ipcMain.on('overlay:toggle', (e) => sc && e.sender === sc.webContents && overlay.toggle());
+ipcMain.on('overlay:lyric', (e, text) => sc && e.sender === sc.webContents && overlay.lyric(text));
 
 ipcMain.handle('account:get', () => {
   cloud.refresh();
@@ -966,6 +989,28 @@ ipcMain.handle('app:uninstall', async () => {
   return { ok: true };
 });
 ipcMain.handle('np:get', () => nowPlaying);
+
+// Resume on restart: the song you were on and where. SoundCloud brings the song back by itself
+// (at 0:00); the page puts it back at this spot. Saved every 15 s at most, and when the app closes.
+let spotSavedAt = 0;
+let unsavedSpot = null;
+function rememberSpot(s) {
+  if (!s?.url || (!s.playing && !(s.position > 0))) return;
+  const spot = { url: s.url, position: Math.floor(s.position || 0) };
+  if (store.get('resume')?.url === spot.url && Date.now() - spotSavedAt < 15000) {
+    unsavedSpot = spot;
+    return;
+  }
+  store.set('resume', spot);
+  spotSavedAt = Date.now();
+  unsavedSpot = null;
+}
+app.on('before-quit', () => {
+  if (!unsavedSpot) return;
+  store.set('resume', unsavedSpot);
+  store.flush();
+});
+ipcMain.handle('resume:get', (e) => (sc && e.sender === sc.webContents && store.get('playback')?.resume !== false ? store.get('resume') || null : null));
 ipcMain.handle('settings:get', () => store.get());
 ipcMain.handle('theme:css', () => currentThemeCss());
 ipcMain.handle('rpc:status', () => rpc.status());

@@ -159,8 +159,21 @@ const trackKey = (s) => (s ? `${s.url}|${s.title}` : '');
 let last = null;
 let lastJson = 'null';
 
+// Resume on restart: SoundCloud brings back the last song, but at 0:00. Put it back where it was
+// (still paused), once, in the first minute.
+let resumeSpot = null;
+const resumeUntil = Date.now() + 60000;
+if (ON_SOUNDCLOUD) ipcRenderer.invoke('resume:get').then((r) => r?.url && r.position > 5 && (resumeSpot = r), () => {});
+function resumeCheck(s) {
+  if (!resumeSpot) return;
+  if (Date.now() > resumeUntil || (s?.url && s.url !== resumeSpot.url)) return (resumeSpot = null);
+  if (!s || s.playing || !s.duration || s.position > 3) return;
+  if (resumeSpot.position >= s.duration - 5 || seek(resumeSpot.position / s.duration)) resumeSpot = null;
+}
+
 function poll() {
   const s = readState();
+  resumeCheck(s);
   const json = JSON.stringify(s);
   if (json === lastJson) return;
   if (trackKey(s) !== trackKey(last)) emit('track', s);
@@ -629,13 +642,15 @@ function readUser() {
 
 // Profiles and friends (the shell's Friends view). The main process decides what each request
 // may do (src/social.js); arguments are copied to plain data on the way.
-const SOCIAL_OPS = new Set(['account', 'signIn', 'cancelSignIn', 'me', 'profile', 'saveProfile', 'saveFavorites', 'friends', 'search', 'addFriend', 'removeFriend', 'report', 'scLink', 'scStart', 'scCheck', 'scShow', 'scUnlink', 'scLookup', 'uploadBanner', 'removeBanner', 'listenAlong', 'stopListening']);
+const SOCIAL_OPS = new Set(['account', 'signIn', 'cancelSignIn', 'me', 'profile', 'saveProfile', 'saveFavorites', 'friends', 'search', 'addFriend', 'removeFriend', 'report', 'scLink', 'scStart', 'scCheck', 'scShow', 'scUnlink', 'scLookup', 'uploadBanner', 'removeBanner', 'listenAlong', 'stopListening',
+  'adminStats', 'adminUsers', 'adminUser', 'adminBan', 'adminVerify', 'adminClear', 'adminSignOut', 'adminProfileReports', 'adminDismiss', 'adminLyrics', 'adminDismissLyrics', 'adminQueue', 'adminDecide']);
 let socialAccount = null;
 ipcRenderer.on('social:account', (_e, a) => {
   socialAccount = a;
   emit('account', a);
 });
 ipcRenderer.on('social:listeners', (_e, n) => emit('listeners', Math.max(0, Number(n) || 0)));
+ipcRenderer.on('overlay:lyrics', (_e, on) => emit('overlayLyrics', !!on));
 const social = {
   call: (op, ...args) =>
     SOCIAL_OPS.has(op) ? ipcRenderer.invoke('social:call', op, JSON.parse(JSON.stringify(args))) : Promise.reject(new Error('Unknown request')),
@@ -648,7 +663,7 @@ expose('nymoriShell', {
   state: () => readState(),
   user: () => readUser(),
   window: () => winState,
-  on: (ev, fn) => (['state', 'track', 'pages', 'layout', 'win', 'services', 'update', 'shortcut', 'account', 'listeners'].includes(ev) ? on(ev, fn) : () => {}),
+  on: (ev, fn) => (['state', 'track', 'pages', 'layout', 'win', 'services', 'update', 'shortcut', 'account', 'listeners', 'overlayLyrics'].includes(ev) ? on(ev, fn) : () => {}),
   social,
   update: () => updateState,
   installUpdate: () => ipcRenderer.send('update:install'),
@@ -677,4 +692,6 @@ expose('nymoriShell', {
   nav: (action) => ['back', 'forward', 'reload'].includes(action) && ipcRenderer.send('nav', action),
   settings: () => ipcRenderer.send('settings:open'),
   swapUi: () => ipcRenderer.send('ui:swap'),
+  overlay: () => ipcRenderer.send('overlay:toggle'),
+  overlayLyric: (text) => ipcRenderer.send('overlay:lyric', String(text ?? '').slice(0, 300)),
 });
