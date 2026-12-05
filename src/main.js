@@ -70,6 +70,9 @@ async function start() {
     broadcastUi('account:state', s);
     if (sc && !sc.webContents.isDestroyed()) sc.webContents.send('social:account', social.account());
   });
+  social.onListeners((n) => {
+    if (sc && !sc.webContents.isDestroyed()) sc.webContents.send('social:listeners', n);
+  });
   cloud.init({ store, collect: collectBackup, apply: applyBackup }).catch(() => {});
   nativeTheme.themeSource = content.getTheme(store.get('theme'))?.scheme || 'dark'; // dark before first paint
   createMainWindow({ hidden: !!splash });

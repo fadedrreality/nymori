@@ -200,3 +200,18 @@
 .sswatch.supload svg { width: 20px; height: 20px; }
 .sswatch.supload:hover { color: var(--tx); box-shadow: inset 0 0 0 1.5px var(--mu); }
 .sswatch.supload:disabled { opacity: .5; transform: none; }
+
+/* listening along */
+.snp-along { align-self: flex-start; margin-top: 8px; padding: 5px 12px; font-size: 12px; gap: 6px; }
+.snp-along svg { width: 15px; height: 15px; }
+.snp-along.on { background: color-mix(in srgb, var(--pac, var(--ac)) 22%, transparent); color: var(--tx); }
+.along {
+  position: fixed; top: calc(var(--cw-top, 64px) + 10px); left: 50%; transform: translateX(-50%); z-index: 40;
+  display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 10px; border-radius: 999px;
+  background: var(--glass); backdrop-filter: blur(var(--blur)); border: 1px solid var(--bd);
+  box-shadow: 0 10px 30px rgba(0,0,0,.35); font-size: 13px; font-weight: 600; pointer-events: auto; white-space: nowrap;
+}
+.along.host { padding-right: 14px; color: var(--mu); }
+.along > svg { width: 16px; height: 16px; color: var(--ac); }
+.along .sbtn { padding: 4px 12px; font-size: 12px; }
+.app.full-open .along { display: none; }

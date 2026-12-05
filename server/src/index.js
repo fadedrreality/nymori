@@ -99,7 +99,9 @@ async function auth(request, env, { optional = false } = {}) {
   ).bind(hash).first();
   if (!row || Date.now() - row.session_created > SESSION_TTL) return optional ? null : fail(401, 'Your session expired. Sign in again.');
   if (row.banned) fail(403, 'This account is banned from nymori online features');
-  await env.DB.prepare('UPDATE sessions SET last_used = ? WHERE token_hash = ?').bind(Date.now(), hash).run();
+  // At most once a minute: listening along asks every few seconds, and each write counts.
+  const now = Date.now();
+  await env.DB.prepare('UPDATE sessions SET last_used = ? WHERE token_hash = ? AND last_used < ?').bind(now, hash, now - 60 * 1000).run();
   return { user: row, tokenHash: hash, admin: admins(env).has(row.id) };
 }
 
@@ -371,6 +373,7 @@ const MAX_FAVORITES = 12;
 const MAX_FRIENDS = 300;
 const FRIEND_REQUESTS_PER_DAY = 40;
 const LIVE_MS = 6 * 60 * 1000; // presence older than this means they stopped or closed nymori
+const LISTENER_MS = 15 * 1000; // someone listening along asks at least this often while they do
 const MAX_BIO = 300;
 const MAX_BANNER = 600 * 1024; // the app sends a 1500×500 WebP or JPEG, well under this
 const BANNER_UPLOADS_PER_DAY = 20;
@@ -429,6 +432,12 @@ const presenceOut = (r) =>
   r && r.url && Date.now() - r.updated < LIVE_MS
     ? { url: r.url, title: r.title, artist: r.artist, artwork: r.artwork, playing: !!r.playing, since: r.updated }
     : null;
+
+// How many friends are listening along with this person right now.
+async function listenerCount(env, hostId) {
+  const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM listeners WHERE host_id = ? AND seen > ?').bind(hostId, Date.now() - LISTENER_MS).first();
+  return r?.n || 0;
+}
 
 async function statsFor(env, id) {
   const month = thisMonth();
@@ -635,16 +644,57 @@ async function removeFriend(request, env, id) {
 async function setPresence(request, env) {
   const me = await auth(request, env);
   const b = await body(request, 4096);
-  if (await limited(env, `presence:${me.user.id}`, 90, 600 * 1000)) fail(429, 'Slow down');
+  // While friends listen along, the app sends every play, pause, seek and skip.
+  if (await limited(env, `presence:${me.user.id}`, 300, 600 * 1000)) fail(429, 'Slow down');
   const p = await env.DB.prepare('SELECT share_activity FROM profiles WHERE user_id = ?').bind(me.user.id).first();
   const t = trackIn(b.track);
   if (!t || p?.share_activity === 0) {
     await env.DB.prepare('DELETE FROM presence WHERE user_id = ?').bind(me.user.id).run();
     return json({ shared: false });
   }
-  await env.DB.prepare('INSERT OR REPLACE INTO presence (user_id, url, title, artist, artwork, playing, updated) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .bind(me.user.id, t.url, t.title, t.artist, t.artwork, b.playing === false ? 0 : 1, Date.now()).run();
-  return json({ shared: true });
+  const position = Math.max(0, Math.min(6 * 3600, Number(b.position) || 0));
+  await env.DB.prepare('INSERT OR REPLACE INTO presence (user_id, url, title, artist, artwork, playing, updated, position, duration) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(me.user.id, t.url, t.title, t.artist, t.artwork, b.playing === false ? 0 : 1, Date.now(), position, t.duration).run();
+  return json({ shared: true, listeners: await listenerCount(env, me.user.id) });
+}
+
+// ---------------------------------------------------------------- listening along
+// A friend's app asks every few seconds what its host is playing, and where in the track, then
+// plays the same thing at the same point on its own SoundCloud account. Only between friends,
+// and only while the host shares what they're listening to. Asking also counts you as a
+// listener (the host sees how many); stopping, or not asking for LISTENER_MS, ends it.
+async function listenAlong(request, env, hostId) {
+  const me = await auth(request, env);
+  if ((await relation(env, me.user.id, hostId)) !== 'friends') fail(403, 'You can listen along with friends only');
+  const now = Date.now();
+  const row = await env.DB.prepare(
+    'SELECT p.*, f.share_activity FROM presence p LEFT JOIN profiles f ON f.user_id = p.user_id WHERE p.user_id = ?'
+  ).bind(hostId).first();
+  const live = row && row.share_activity !== 0 && presenceOut(row);
+  if (!live) {
+    await env.DB.prepare('DELETE FROM listeners WHERE host_id = ? AND user_id = ?').bind(hostId, me.user.id).run();
+    return json({ live: false, now });
+  }
+  // Written at most every 10 seconds: enough for the host's count, fewer writes.
+  await env.DB.prepare(
+    `INSERT INTO listeners (host_id, user_id, seen) VALUES (?, ?, ?)
+     ON CONFLICT(host_id, user_id) DO UPDATE SET seen = excluded.seen WHERE listeners.seen < excluded.seen - 10000`
+  ).bind(hostId, me.user.id, now).run();
+  return json({
+    live: true,
+    now,
+    track: { url: row.url, title: row.title, artist: row.artist, artwork: row.artwork, duration: row.duration || 0 },
+    playing: !!row.playing,
+    position: row.position || 0, // seconds, as of `at`
+    at: row.updated,
+    listeners: await listenerCount(env, hostId),
+  });
+}
+
+async function stopListening(request, env, hostId) {
+  const me = await auth(request, env);
+  await env.DB.prepare('DELETE FROM listeners WHERE host_id = ? AND user_id = ?').bind(hostId, me.user.id).run();
+  return json({ ok: true });
 }
 
 // One listen (the app sends it after 30 seconds of a track): counts toward this month's stats.
@@ -868,6 +918,10 @@ async function route(request, env) {
     return getProfile(env, me?.user.id || null, userId(m[1]));
   }
   if ((m = /^\/profiles\/([^/]+)\/report$/.exec(p)) && M === 'POST') return reportProfile(request, env, userId(m[1]));
+  if ((m = /^\/friends\/([^/]+)\/listen$/.exec(p))) {
+    if (M === 'GET') return listenAlong(request, env, userId(m[1]));
+    if (M === 'DELETE') return stopListening(request, env, userId(m[1]));
+  }
   if ((m = /^\/friends\/([^/]+)$/.exec(p))) {
     if (M === 'POST') return addFriend(request, env, userId(m[1]));
     if (M === 'DELETE') return removeFriend(request, env, userId(m[1]));

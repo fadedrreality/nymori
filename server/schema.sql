@@ -133,7 +133,17 @@ CREATE TABLE IF NOT EXISTS presence (
   artist TEXT NOT NULL DEFAULT '',
   artwork TEXT NOT NULL DEFAULT '',
   playing INTEGER NOT NULL DEFAULT 1,
-  updated INTEGER NOT NULL
+  updated INTEGER NOT NULL,
+  position REAL,                  -- seconds into the track when it was sent (listening along)
+  duration REAL
+);
+
+-- Friends listening along with someone (host): the last time each one asked.
+CREATE TABLE IF NOT EXISTS listeners (
+  host_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  seen INTEGER NOT NULL,
+  PRIMARY KEY (host_id, user_id)
 );
 
 -- Monthly listening stats: plays per track per month ('2026-12').

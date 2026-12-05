@@ -13,7 +13,7 @@ try {
   console.error('[cloudwave] equalizer failed to start', e);
 }
 
-const VERSION = '0.7.0';
+const VERSION = '0.8.0';
 const $ = (sel) => document.querySelector(sel);
 
 // SoundCloud's player bar selectors. If SoundCloud changes its markup, fix them here.
@@ -612,12 +612,13 @@ function readUser() {
 
 // Profiles and friends (the shell's Friends view). The main process decides what each request
 // may do (src/social.js); arguments are copied to plain data on the way.
-const SOCIAL_OPS = new Set(['account', 'signIn', 'cancelSignIn', 'me', 'profile', 'saveProfile', 'saveFavorites', 'friends', 'search', 'addFriend', 'removeFriend', 'report', 'scLink', 'scStart', 'scCheck', 'scShow', 'scUnlink', 'scLookup', 'uploadBanner', 'removeBanner']);
+const SOCIAL_OPS = new Set(['account', 'signIn', 'cancelSignIn', 'me', 'profile', 'saveProfile', 'saveFavorites', 'friends', 'search', 'addFriend', 'removeFriend', 'report', 'scLink', 'scStart', 'scCheck', 'scShow', 'scUnlink', 'scLookup', 'uploadBanner', 'removeBanner', 'listenAlong', 'stopListening']);
 let socialAccount = null;
 ipcRenderer.on('social:account', (_e, a) => {
   socialAccount = a;
   emit('account', a);
 });
+ipcRenderer.on('social:listeners', (_e, n) => emit('listeners', Math.max(0, Number(n) || 0)));
 const social = {
   call: (op, ...args) =>
     SOCIAL_OPS.has(op) ? ipcRenderer.invoke('social:call', op, JSON.parse(JSON.stringify(args))) : Promise.reject(new Error('Unknown request')),
@@ -630,7 +631,7 @@ contextBridge.exposeInMainWorld('cloudwaveShell', {
   state: () => readState(),
   user: () => readUser(),
   window: () => winState,
-  on: (ev, fn) => (['state', 'track', 'pages', 'layout', 'win', 'services', 'update', 'shortcut', 'account'].includes(ev) ? on(ev, fn) : () => {}),
+  on: (ev, fn) => (['state', 'track', 'pages', 'layout', 'win', 'services', 'update', 'shortcut', 'account', 'listeners'].includes(ev) ? on(ev, fn) : () => {}),
   social,
   update: () => updateState,
   installUpdate: () => ipcRenderer.send('update:install'),

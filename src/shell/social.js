@@ -123,18 +123,19 @@ function toast(msg) {
 }
 
 // Play a SoundCloud track: go to its page and press its play button (SoundCloud does the rest).
-function playUrl(url) {
+// `stay`: leave the Friends view open (SoundCloud's page changes underneath it).
+function playUrl(url, { stay = false } = {}) {
   const t = trackOf({ url, title: '-' });
   if (!t) return;
   const path = new URL(t.url).pathname;
-  closeSocial();
+  if (!stay) closeSocial();
   if (state && trackOf(state)?.url === t.url) {
     if (!state.playing) api.cmd('toggle');
     return;
   }
   // The page we're leaving may have a play button of its own until SoundCloud swaps pages: only
   // press one that appeared after navigating, and press again if playback didn't start.
-  const HERO = '.fullHero .sc-button-play, .listenHero .sc-button-play, .fullListenHero .sc-button-play';
+  const HERO = '.fullHero .sc-button-play, .listenHero .sc-button-play, .fullListenHero .sc-button-play, .soundTitle__playButtonHero .sc-button-play';
   const old = new Set(location.pathname === path ? [] : document.querySelectorAll(HERO));
   api.navigate(path);
   const until = Date.now() + 10000;
@@ -144,7 +145,13 @@ function playUrl(url) {
     const done = state?.playing && trackOf(state)?.url === t.url;
     if (done || Date.now() > until || tries > 2) return clearInterval(timer);
     if (location.pathname !== path || Date.now() - pressedAt < 1500) return;
-    const b = [...document.querySelectorAll(HERO)].find((x) => !old.has(x) && x.getBoundingClientRect().width);
+    // SoundCloud's older track page, or (signed in) its newer one, whose button has no label
+    // (views.js finds that one).
+    const b =
+      [...document.querySelectorAll(HERO)].find((x) => !old.has(x) && x.getBoundingClientRect().width) ||
+      socialHooks.playButton?.() ||
+      null;
+    if (b && old.has(b)) return;
     if (b && !b.classList.contains('sc-button-pause')) {
       b.click();
       pressedAt = Date.now();
@@ -380,7 +387,106 @@ function relationButtons(u, onChange) {
   return box;
 }
 
-function nowPlayingCard(u, np, { big = false } = {}) {
+// ---- listening along
+// Follow a friend's music: every few seconds, ask the server what they're playing and where, then
+// play the same track at the same point (on your own SoundCloud), pausing and jumping with them.
+// Playing something else yourself, pausing, or pressing Leave ends it.
+const ALONG_EVERY = 2000;
+const ALONG_DRIFT = 2.5; // seconds apart before jumping to their point
+const along = { host: null, timer: 0, busy: false, starting: '', startedAt: 0, synced: '', wasPlaying: false, toggledAt: 0, fails: 0, count: 0 };
+let hostCount = 0; // friends listening along with you
+
+const alongPill = el('div', 'along');
+alongPill.hidden = true;
+app.append(alongPill);
+function paintAlong() {
+  alongPill.replaceChildren();
+  if (along.host) {
+    const leave = button('', 'Leave', () => stopAlong('You stopped listening along'));
+    alongPill.append(avatar(along.host, 'xs'), txt('span', '', `Listening along with ${along.host.name}`), leave);
+    if (along.count > 1) alongPill.append(txt('span', 'smu', `+${along.count - 1}`));
+  } else if (hostCount > 0) {
+    alongPill.append(icon('friends'), txt('span', '', hostCount === 1 ? '1 friend is listening along' : `${hostCount} friends are listening along`));
+  }
+  alongPill.hidden = !alongPill.childNodes.length;
+  alongPill.classList.toggle('host', !along.host);
+}
+api.on('listeners', (n) => {
+  hostCount = n;
+  paintAlong();
+});
+
+function startAlong(u) {
+  if (along.host) stopAlong();
+  Object.assign(along, { host: { id: u.id, name: u.name, avatar: u.avatar }, starting: '', synced: '', fails: 0, count: 0, wasPlaying: false, toggledAt: 0 });
+  paintAlong();
+  toast(`Listening along with ${u.name}`);
+  alongTick();
+  along.timer = setInterval(alongTick, ALONG_EVERY);
+}
+function stopAlong(msg) {
+  if (!along.host) return;
+  S.call('stopListening', along.host.id).catch(() => {});
+  clearInterval(along.timer);
+  along.host = null;
+  paintAlong();
+  if (msg) toast(msg);
+}
+const myPosition = () => (state ? (state.position || 0) + (state.playing ? (performance.now() - stamp) / 1000 : 0) : 0);
+
+async function alongTick() {
+  if (along.busy || !along.host) return;
+  along.busy = true;
+  const host = along.host;
+  try {
+    const r = await S.call('listenAlong', host.id);
+    if (along.host !== host) return;
+    along.fails = 0;
+    if (!r?.live) return stopAlong(`${host.name} stopped listening`);
+    along.count = r.listeners || 0;
+    paintAlong();
+    const t = trackOf(r.track);
+    if (!t) return;
+    // Where they are now (their last report, plus the time since if they're playing).
+    const theirs = (r.position || 0) + (r.playing ? (r.now - r.at) / 1000 : 0);
+    const mine = state && trackOf(state)?.url;
+    if (mine !== t.url) {
+      // You played something else while they stayed on their track: you left.
+      if (along.synced === t.url && mine && !along.starting) return stopAlong('You played something else, so you stopped listening along');
+      if (along.starting === t.url && Date.now() - along.startedAt < 12000) return; // still starting
+      along.starting = t.url;
+      along.startedAt = Date.now();
+      playUrl(t.url, { stay: true });
+      return;
+    }
+    const started = along.starting === t.url;
+    along.starting = '';
+    along.synced = t.url;
+    // You paused while they kept playing: you left.
+    if (!started && r.playing && along.wasPlaying && !state.playing && Date.now() - along.toggledAt > 3000) {
+      return stopAlong('You paused, so you stopped listening along');
+    }
+    if (r.playing !== !!state.playing) {
+      along.toggledAt = Date.now();
+      api.cmd('toggle');
+    }
+    along.wasPlaying = r.playing;
+    if (state.duration > 0 && Math.abs(myPosition() - theirs) > ALONG_DRIFT) api.cmd('seek', Math.min(0.999, theirs / state.duration));
+  } catch (e) {
+    if (++along.fails >= 3) stopAlong(e.message || 'Listening along stopped');
+  } finally {
+    along.busy = false;
+  }
+}
+api.on('account', (a) => {
+  if (!a?.signedIn) {
+    stopAlong();
+    hostCount = 0;
+    paintAlong();
+  }
+});
+
+function nowPlayingCard(u, np, { big = false, friend = false } = {}) {
   const art = img(bigArt(np.artwork), 'snp-art');
   const play = el('button', 'pb sm', icon('play'));
   play.type = 'button';
@@ -397,7 +503,18 @@ function nowPlayingCard(u, np, { big = false } = {}) {
     go({ page: 'profile', id: u.id });
   });
   const status = txt('span', `snp-status ${np.playing ? 'live' : ''}`, np.playing ? 'Listening now' : `Paused · ${ago(np.since)}`);
-  const card = el('div', `snp ${big ? 'big' : ''}`, cover, el('div', 'snp-info', big ? null : who, txt('b', 'snp-title', np.title), txt('span', 'smu', np.artist), status));
+  const info = el('div', 'snp-info', big ? null : who, txt('b', 'snp-title', np.title), txt('span', 'smu', np.artist), status);
+  if (friend) {
+    const on = along.host?.id === u.id;
+    const join = button(on ? 'snp-along on' : 'snp-along', on ? 'Listening along' : 'Listen along', (e) => {
+      e.stopPropagation();
+      if (along.host?.id === u.id) stopAlong('You stopped listening along');
+      else startAlong(u);
+      render({ quiet: true });
+    }, 'friends');
+    info.append(join);
+  }
+  const card = el('div', `snp ${big ? 'big' : ''}`, cover, info);
   card.title = `${np.title} · ${np.artist}`;
   card.addEventListener('click', () => openTrack(np.url));
   return card;
@@ -501,7 +618,7 @@ function homePage() {
     section(
       'Listening now',
       live.length
-        ? el('div', 'snp-grid', ...live.map((x) => nowPlayingCard(x, x.nowPlaying)))
+        ? el('div', 'snp-grid', ...live.map((x) => nowPlayingCard(x, x.nowPlaying, { friend: true })))
         : txt('p', 'sempty', f.friends.length ? 'None of your friends are listening right now.' : 'When your friends play something, it shows up here.')
     )
   );
@@ -560,7 +677,7 @@ async function profilePage(id) {
     return page;
   }
   if (p.bio) page.append(txt('p', 'pbio', p.bio));
-  if (p.nowPlaying) page.append(section(self ? 'You’re listening to' : 'Listening now', nowPlayingCard(p, p.nowPlaying, { big: true })));
+  if (p.nowPlaying) page.append(section(self ? 'You’re listening to' : 'Listening now', nowPlayingCard(p, p.nowPlaying, { big: true, friend: p.relation === 'friends' })));
 
   const favs = p.favorites || [];
   page.append(
