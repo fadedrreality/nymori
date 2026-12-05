@@ -299,6 +299,8 @@ const TRACK_BTN = {
 function trackBtn(kind) {
   return document.querySelector(TRACK_BTN[kind]) || webiBtn(kind);
 }
+// The track page's play button, for the Friends view (social.js) when it starts a track.
+socialHooks.playButton = () => trackBtn('play');
 
 // ---- add a track to a playlist: SoundCloud's own dialog (your playlists, and a tab to make a
 // new one). Its "Add to playlist" button is made for the track, out of sight, and clicked; the
@@ -1492,6 +1494,7 @@ function update() {
     return;
   }
   staleKey = '';
+  waitKey = ''; // the next visit to this page gets its full wait again
   view.hidden = false;
   document.documentElement.classList.add('cw-own-page');
   const json = JSON.stringify(model);
