@@ -181,7 +181,7 @@ function createMainWindow({ hidden = false } = {}) {
   Promise.allSettled([
     adblock.setEnabled(ses, store.get('adblock')),
     vault.init(ses).catch((e) => console.error('[vault]', e)),
-  ]).finally(() => sc && sc.webContents.loadURL(SC_HOME));
+  ]).finally(() => sc && sc.webContents.loadURL(startUrl()));
 
   sc.webContents.on('before-input-event', handleShortcuts);
 }
@@ -236,9 +236,12 @@ const readShell = (f) => require('fs').readFileSync(path.join(SHELL_DIR, f), 'ut
 
 // The equalizer (src/shell/eq.js) runs in every layout; it hooks into SoundCloud's audio output.
 // preload-sc.js asks for it at document start (it must be in place before SoundCloud's scripts).
-// perf.js comes along: it slows SoundCloud's playback-position updates (see that file).
+// perf.js comes along: it slows SoundCloud's playback-position updates (see that file), and so does
+// volume.js: nymori's 1% volume, which has to catch every <audio> element SoundCloud makes.
 const eqCode = () =>
   `${readShell('perf.js')}
+${readShell('volume.js')}
+window.__cwVol.setActive(${JSON.stringify(usesShell() && currentLayout() !== 'classic')});
 ${readShell('eq.js')}
 window.__cwEq.set(${JSON.stringify(store.get('eq'))});
 window.__cwEq.setOutput(${JSON.stringify(store.get('audio')?.output || null)});
@@ -302,12 +305,33 @@ function setupSoundCloudView() {
 
   // The view only ever shows SoundCloud. Anything else opens in the browser instead, so another
   // site never gets the page's nymori features (friends, profile, extensions).
+  // SoundCloud's company and "for artists" pages are a separate website on the same address: they
+  // have their own header (it ends up under nymori's) and no player, so they open in the browser too.
+  const COMPANY_PAGES = /^\/(company|getstarted|for-artists|jobs|press)(\/|$)/i;
+  const companyPage = (url) => {
+    try {
+      return isSoundCloud(url) && COMPANY_PAGES.test(new URL(url).pathname);
+    } catch {
+      return false;
+    }
+  };
   const keepOnSoundCloud = (e) => {
-    if (!e.isMainFrame || isSoundCloud(e.url)) return;
+    if (!e.isMainFrame || (isSoundCloud(e.url) && !companyPage(e.url))) return;
     e.preventDefault();
     if (/^https?:\/\//.test(e.url)) shell.openExternal(e.url);
   };
   wc.on('will-navigate', keepOnSoundCloud);
+  // Settings → Preferences → Start page "Where you left off": remember the page (not sign-in pages).
+  const rememberPage = (url) => {
+    try {
+      const u = new URL(url);
+      if (!isSoundCloud(url) || companyPage(url) || /^\/(signin|logout|login|signup|connect)\b/.test(u.pathname)) return;
+      const page = (u.pathname + u.search).slice(0, 300);
+      if (store.get('lastPage') !== page) store.set('lastPage', page);
+    } catch {}
+  };
+  wc.on('did-navigate', (_e, url) => rememberPage(url));
+  wc.on('did-navigate-in-page', (_e, url, isMainFrame) => isMainFrame && rememberPage(url));
   wc.on('will-redirect', keepOnSoundCloud);
 
   wc.on('did-fail-load', (_e, code, _desc, _url, isMainFrame) => {
@@ -998,6 +1022,15 @@ ipcMain.handle('app:uninstall', async () => {
 });
 ipcMain.handle('np:get', () => nowPlaying);
 
+// ---- Settings → Preferences: the page nymori opens on.
+const START_PAGES = { home: '/', feed: '/feed', library: '/you/library', likes: '/you/likes', sets: '/you/sets', albums: '/you/albums' };
+function startUrl() {
+  const p = store.get('prefs')?.startPage;
+  const last = store.get('lastPage');
+  if (p === 'last' && typeof last === 'string' && /^\/[^\s\\]*$/.test(last) && !last.startsWith('//')) return `https://soundcloud.com${last}`;
+  return `https://soundcloud.com${START_PAGES[p] || '/'}`;
+}
+
 // ---- Settings → Performance
 const perfUi = () => {
   const p = store.get('perf') || {};
@@ -1160,6 +1193,10 @@ ipcMain.handle('settings:set', async (_e, key, value) => {
     const out = value && value.id ? { id: String(value.id).slice(0, 200), label: String(value.label || '').slice(0, 200) } : null;
     store.set('audio.output', out);
     sc?.webContents.executeJavaScript(`window.__cwEq && window.__cwEq.setOutput(${JSON.stringify(out)})`).catch(() => {});
+  } else if (key === 'prefs.startPage' && (value === 'last' || Object.hasOwn(START_PAGES, value))) {
+    store.set(key, value);
+  } else if (key === 'playback.resume' && typeof value === 'boolean') {
+    store.set(key, value);
   } else if (/^perf\.(trimWhenHidden|effects|animations|gpu)$/.test(key) && typeof value === 'boolean') {
     store.set(key, value);
     if (key === 'perf.effects' || key === 'perf.animations') sendPerfUi();

@@ -368,85 +368,20 @@ bar.setAttribute('part', 'progress');
 const progress = el('div', 'progress', curEl, bar, durEl);
 const muteBtn = btn('', 'vol', 'Mute (M)', () => api.cmd('mute'));
 // ---------------------------------------------------------------- fine volume
-// SoundCloud's own volume has only 11 steps (0, 10, …, 100%). nymori leaves SoundCloud at 100%
-// and scales the audio itself in 1% steps: whatever volume SoundCloud gives an <audio> element is
-// multiplied by ours. SoundCloud still reads back the value it set, so it never notices. Only
-// active in nymori's layouts; in Classic, SoundCloud's own slider is in charge.
-// Like SoundCloud's slider, the percentage follows a loudness curve (level³), so each step sounds
-// like an even change instead of everything happening at the bottom of the slider.
+// nymori's own 1% volume (src/shell/volume.js, loaded before SoundCloud's scripts).
 const fineVol = (() => {
-  const KEY = 'cw-volume';
-  let level = 1; // slider position, 0..1
-  let gain = 1; // what the audio is multiplied by: level³
-  let active = true;
-  try {
-    const v = parseFloat(localStorage.getItem(KEY));
-    if (v >= 0 && v <= 1) {
-      level = v;
-      gain = v ** 3;
-    }
-  } catch {}
-  const desc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'volume');
-  const asked = new WeakMap(); // element -> the volume SoundCloud set
-  const seen = new Set(); // WeakRefs to the elements we've touched
-  const apply = (el) => {
-    try {
-      desc.set.call(el, Math.max(0, Math.min(1, asked.get(el) * (active ? gain : 1))));
-    } catch {}
-  };
-  const adopt = (el) => {
-    if (asked.has(el)) return;
-    asked.set(el, desc.get.call(el));
-    seen.add(new WeakRef(el));
-  };
-  Object.defineProperty(HTMLMediaElement.prototype, 'volume', {
-    configurable: true,
-    enumerable: desc.enumerable,
-    get() {
-      return asked.has(this) ? asked.get(this) : desc.get.call(this);
-    },
-    set(v) {
-      adopt(this);
-      asked.set(this, Number(v));
-      apply(this);
-    },
-  });
-  const play = HTMLMediaElement.prototype.play;
-  HTMLMediaElement.prototype.play = function (...args) {
-    if (!asked.has(this)) {
-      adopt(this);
-      apply(this);
-    }
-    return play.apply(this, args);
-  };
-  const applyAll = () => {
-    for (const ref of seen) {
-      const el = ref.deref();
-      if (el) apply(el);
-      else seen.delete(ref);
-    }
-  };
-  let saveTimer = 0;
+  const v = window.__cwVol;
   // Extensions (e.g. Music Video, whose YouTube player has its own sound) follow this volume.
-  const report = () => api.reportVolume?.(active ? level : 1);
+  const report = () => api.reportVolume?.(v?.isActive() ? v.get() : 1);
   report();
   return {
-    get: () => level,
-    set(v) {
-      level = Math.max(0, Math.min(1, v));
-      gain = level ** 3;
-      applyAll();
+    get: () => (v ? v.get() : 1),
+    set(x) {
+      v?.set(x);
       report();
-      clearTimeout(saveTimer);
-      saveTimer = setTimeout(() => {
-        try {
-          localStorage.setItem(KEY, String(level));
-        } catch {}
-      }, 300);
     },
     setActive(on) {
-      active = !!on;
-      applyAll();
+      v?.setActive(on);
       report();
     },
   };

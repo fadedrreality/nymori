@@ -192,6 +192,7 @@
 <div class="layout">
   <nav>
     <button data-tab="general" class="active">General</button>
+    <button data-tab="prefs">Preferences</button>
     <button data-tab="themes">Themes</button>
     <button data-tab="eq">Equalizer</button>
     <button data-tab="audio">Audio output</button>
@@ -222,6 +223,16 @@
         <button class="btn" id="genShowData" title="Settings, themes, extensions and your login">Open data folder</button></div>
       <div class="card danger"><div class="grow"><b>Uninstall nymori</b><div class="muted">Removes the app from this PC. You'll be asked to confirm.</div></div>
         <button class="btn danger" id="genUninstall">Uninstall…</button></div>
+    </section>
+
+    <section id="prefs">
+      <h2>Preferences</h2>
+      <p class="sub">How nymori starts and behaves.</p>
+      <div class="lh">Start page</div>
+      <p class="muted" style="margin:-4px 0 10px;font-size:12.5px">Where nymori opens. Takes effect the next time you open it.</p>
+      <div class="chips" id="prStart"></div>
+      <div class="card" style="margin-top:14px"><div class="grow"><b>Resume where you left off</b><div class="muted">When nymori opens, the last song you played comes back at the same spot, ready to play.</div></div>
+        <label class="switch"><input type="checkbox" id="prResume"><span></span></label></div>
     </section>
 
     <section id="themes">
@@ -1290,6 +1301,23 @@
   $('genAuto').onchange = () => cw.invoke('settings:set', 'updates.auto', $('genAuto').checked);
   $('genLogin').onchange = () => cw.invoke('settings:set', 'openAtLogin', $('genLogin').checked);
   $('genNotify').onchange = () => cw.invoke('settings:set', 'notifications.nowPlaying', $('genNotify').checked);
+
+  // ---- Preferences
+  const START = [['home', 'Home'], ['feed', 'Feed'], ['library', 'Library'], ['likes', 'Liked songs'], ['sets', 'Playlists'], ['albums', 'Albums'], ['last', 'Where you left off']];
+  async function renderPrefs() {
+    const s = await cw.invoke('settings:get');
+    const cur = s.prefs?.startPage || 'home';
+    $('prStart').replaceChildren(...START.map(([id, label]) => {
+      const b = document.createElement('button');
+      b.className = 'chip' + (id === cur ? ' on' : '');
+      b.textContent = label;
+      b.onclick = async () => { await cw.invoke('settings:set', 'prefs.startPage', id); renderPrefs(); };
+      return b;
+    }));
+    $('prResume').checked = s.playback?.resume !== false;
+  }
+  $('prResume').onchange = () => cw.invoke('settings:set', 'playback.resume', $('prResume').checked);
+  renderPrefs();
 
   // ---- Performance
   let gpuNow = true;

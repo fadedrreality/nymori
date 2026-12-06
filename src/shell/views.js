@@ -271,10 +271,20 @@ const WEBI_ICONS = {
   copy: ['M18.8058 5.0691'],
 };
 const WEBI_ON = { like: 'M7.88889 3C6.40208' };
-function webiBtn(kind) {
+// Right after a track page opens, SoundCloud's newer page already has the new address but still
+// shows the previous track for a moment: its buttons would play (pause, like...) that one. So its
+// track buttons are only used once its title is this track's.
+const squash = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+function webiShows(main, title) {
+  if (!title) return true;
+  const h = squash(main.querySelector('h1')?.textContent);
+  return !!h && (h === squash(title) || h.includes(squash(title)));
+}
+function webiBtn(kind, m) {
   const d = webiHere();
   const main = d?.querySelector('main');
   if (!main) return null;
+  if (kind !== 'follow' && m?.kind === 'track' && !webiShows(main, m.title)) return null;
   if (kind === 'follow') {
     // The artist's card: the one on screen with a link to their followers; Follow is its first button.
     const u = trackArtist;
@@ -296,8 +306,8 @@ const TRACK_BTN = {
   queue: '.l-listen-engagement .sc-button-queue, .soundActions .sc-button-queue',
   follow: '.l-about-left .sc-button-follow, .userBadge .sc-button-follow',
 };
-function trackBtn(kind) {
-  return document.querySelector(TRACK_BTN[kind]) || webiBtn(kind);
+function trackBtn(kind, m = lastModel) {
+  return document.querySelector(TRACK_BTN[kind]) || webiBtn(kind, m);
 }
 // The track page's play button, for the Friends view (social.js) when it starts a track.
 socialHooks.playButton = () => trackBtn('play');
@@ -999,15 +1009,32 @@ const isCurrent = (m) => {
   const s = api.state();
   return !!s?.url && noSecret(s.url) === m.url;
 };
+// SoundCloud's page (underneath ours) may not have drawn its play button yet when ours is
+// pressed, right after the page opens. Then wait for it (a few seconds at most) instead of
+// doing nothing, which made Play need several presses. Presses while waiting are ignored.
+let starting = null; // { url, until }
+function scPlayButton(m) {
+  // The newer page's play button has no label; the player's own row for this track works too.
+  return trackBtn('play', m) || scItem(m.href)?.querySelector('.sc-button-play') || null;
+}
 function startTrack(m) {
   if (isCurrent(m)) return api.cmd('toggle');
-  const b = trackBtn('play');
-  if (b) b.click();
-  else {
-    // The newer page's play button has no label; the player's own row for this track works too.
-    const own = scItem(m.href);
-    own?.querySelector('.sc-button-play')?.click();
-  }
+  if (starting?.url === m.url && Date.now() < starting.until) return;
+  const b = scPlayButton(m);
+  if (b) return b.click();
+  starting = { url: m.url, until: Date.now() + 6000 };
+  paintTrack();
+  const page = location.href;
+  const wait = setInterval(() => {
+    const gone = location.href !== page; // left the page meanwhile
+    const btn = !gone && scPlayButton(m);
+    if (btn || gone || Date.now() > starting.until) {
+      clearInterval(wait);
+      starting = null;
+      btn?.click();
+      setTimeout(paintTrack, 300);
+    }
+  }, 100);
 }
 // Click on the waveform: jump there (starting the track first if another one is playing).
 function seekTrack(m, f) {
@@ -1145,12 +1172,13 @@ function commentRow(c) {
 function renderTrack(m) {
   const left = el('div', 't-main');
   if (m.description || m.tags.length) {
-    const about = el('section', 't-card t-about');
+    const about = el('section', `t-card t-about${m.description ? '' : ' only-tags'}`);
     if (m.description) about.appendChild(el('p', 't-desc', m.description));
     if (m.tags.length) {
       const tags = el('div', 't-tags');
       for (const t of m.tags) {
-        const b = el('button', 'chip', `#${t}`);
+        const b = el('button', 't-tag', el('i', '', '#'), t);
+        b.title = `More tracks tagged ${t}`;
         b.type = 'button';
         b.addEventListener('click', () => go(`/tags/${encodeURIComponent(t.toLowerCase().replace(/\s+/g, '-'))}`));
         tags.appendChild(b);
@@ -1194,17 +1222,27 @@ function paintTrack() {
   if (!m || m.kind !== 'track' || view.hidden) return;
   const s = api.state();
   const cur = isCurrent(m);
-  const f = cur && s.duration ? Math.max(0, Math.min(1, s.position / s.duration)) : 0;
+  // position() (shell.js) runs on between SoundCloud's once-a-second clock, so the bar glides.
+  const pos = cur ? position() : 0;
+  const f = cur && s.duration ? Math.max(0, Math.min(1, pos / s.duration)) : 0;
   for (const w of view.querySelectorAll('.wave')) {
-    w.style.setProperty('--done', `${(f * 100).toFixed(2)}%`);
+    // Only when it moved by half a pixel or more: no redraw otherwise.
+    if (Math.abs(f - (w._f ?? -1)) * (w.clientWidth || 1) >= 0.5) {
+      w._f = f;
+      w.style.setProperty('--done', `${(f * 100).toFixed(3)}%`);
+    }
     w.classList.toggle('is-current', cur);
-    w.querySelector('.wave-time').textContent = cur ? `${clock(s.position * 1000) || '0:00'} / ${clock(s.duration * 1000)}` : clock(m.dur);
+    const t = cur ? `${clock(pos * 1000) || '0:00'} / ${clock(s.duration * 1000)}` : clock(m.dur);
+    const te = w.querySelector('.wave-time');
+    if (te.textContent !== t) te.textContent = t;
   }
   const play = view.querySelector('.t-play');
   if (play) {
     const on = cur && s.playing;
     play.querySelector('svg path').setAttribute('d', on ? PAUSE : PLAY);
-    play.querySelector('span').textContent = on ? 'Pause' : cur ? 'Resume' : 'Play';
+    const loading = !cur && starting?.url === m.url;
+    play.querySelector('span').textContent = on ? 'Pause' : cur ? 'Resume' : loading ? 'Loading…' : 'Play';
+    play.classList.toggle('is-loading', loading);
   }
 }
 
@@ -1309,12 +1347,12 @@ function renderProfile(m) {
   if (!m.items.length) list.appendChild(el('p', 'v-sub no-match', 'Nothing here yet.'));
   const side = el('aside', 't-side');
   if (m.bio || m.links.length) {
-    const about = el('section', 't-card t-about');
+    const about = el('section', `t-card t-about${m.bio ? '' : ' only-tags'}`);
     if (m.bio) about.appendChild(el('p', 't-desc', m.bio));
     if (m.links.length) {
       const links = el('div', 't-tags');
       for (const l of m.links) {
-        const b = el('button', 'chip', l.label);
+        const b = el('button', 't-tag', l.label);
         b.type = 'button';
         // SoundCloud's own link opens it (in your browser).
         b.addEventListener('click', () => document.querySelectorAll('.web-profiles a')[l.i]?.click());
@@ -1508,6 +1546,10 @@ function update() {
 }
 setInterval(update, 400);
 setTimeout(update);
+// The waveform moves 8 times a second while its track plays (update() above only runs every 400 ms).
+setInterval(() => {
+  if (!view.hidden && lastModel?.kind === 'track' && state?.playing) paintTrack();
+}, 125);
 // Catch a change of page right away instead of at the next 400 ms tick.
 let seenHref = location.href;
 setInterval(() => {
