@@ -22,10 +22,17 @@
     border: 0; border-radius: 8px; background: transparent; color: var(--cw-muted); cursor: pointer;
   }
   nav button:hover { color: var(--cw-text); background: var(--cw-surface-2); }
-  nav button.active { color: var(--cw-text); background: var(--cw-surface-2); box-shadow: inset 3px 0 0 var(--cw-accent); }
+  nav button { position: relative; outline: none; }
+  nav button:focus-visible { box-shadow: 0 0 0 2px var(--cw-accent); }
+  nav button.active { color: var(--cw-text); background: var(--cw-surface-2); }
+  nav button.active::before {
+    content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--cw-accent);
+  }
   main { overflow-y: auto; padding: 24px 28px; }
   section { display: none; max-width: 760px; }
   section.active { display: block; }
+  section.more { margin-top: 34px; padding-top: 26px; border-top: 1px solid var(--cw-border); }
+  section.more h2 { font-size: 16px; }
   h2 { margin: 0 0 4px; font-size: 20px; }
   .sub { color: var(--cw-muted); margin: 0 0 20px; }
   .actions { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
@@ -192,18 +199,13 @@
 <div class="layout">
   <nav>
     <button data-tab="general" class="active">General</button>
-    <button data-tab="prefs">Preferences</button>
-    <button data-tab="themes">Themes</button>
-    <button data-tab="eq">Equalizer</button>
-    <button data-tab="audio">Audio output</button>
+    <button data-tab="look">Appearance</button>
+    <button data-tab="sound">Sound</button>
     <button data-tab="shortcuts">Shortcuts</button>
     <button data-tab="overlay">Overlay</button>
     <button data-tab="perf">Performance</button>
-    <button data-tab="market">Marketplace</button>
-    <button data-tab="extensions">Extensions</button>
-    <button data-tab="discord">Discord</button>
+    <button data-tab="addons">Extensions</button>
     <button data-tab="account">Account</button>
-    <button data-tab="about">About</button>
   </nav>
   <main>
     <section id="general" class="active">
@@ -404,13 +406,30 @@
   let settings = {};
 
   // tabs
+  // Each nav item opens a group of pages, shown one under the other.
+  const GROUPS = {
+    general: ['general', 'prefs', 'about'],
+    look: ['themes'],
+    sound: ['audio', 'eq'],
+    shortcuts: ['shortcuts'],
+    overlay: ['overlay'],
+    perf: ['perf'],
+    addons: ['extensions', 'market'],
+    account: ['account', 'discord'],
+  };
+  const groupOf = (id) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(id)) || id;
+  { const main = document.querySelector('main'); for (const ids of Object.values(GROUPS)) for (const id of ids) main.append($(id)); }
   function showTab(tab) {
-    document.querySelectorAll('nav button, section').forEach((el) => el.classList.remove('active'));
-    document.querySelector(`nav button[data-tab="${tab}"]`).classList.add('active');
-    $(tab).classList.add('active');
-    if (tab === 'audio') renderAudio();
-    window.perfWatch?.(tab === 'perf');
+    const group = groupOf(tab);
+    document.querySelectorAll('nav button, section').forEach((el) => el.classList.remove('active', 'more'));
+    document.querySelector(`nav button[data-tab="${group}"]`).classList.add('active');
+    GROUPS[group].forEach((id, i) => { $(id).classList.add('active'); if (i) $(id).classList.add('more'); });
+    if (group === 'sound') renderAudio();
+    window.perfWatch?.(group === 'perf');
+    if (GROUPS[group].includes(tab) && tab !== GROUPS[group][0]) $(tab).scrollIntoView();
+    else document.querySelector('main').scrollTop = 0;
   }
+  showTab('general');
 
   // Audio output: the devices SoundCloud's page can play to. Listed only when this page opens.
   async function renderAudio() {
