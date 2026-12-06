@@ -166,6 +166,8 @@ function createMainWindow({ hidden = false } = {}) {
   win.on('minimize', () => trimWhileHidden(true));
   win.on('restore', () => trimWhileHidden(false));
   win.on('show', () => trimWhileHidden(false));
+  win.on('blur', () => (awaySince = Date.now()));
+  win.on('focus', () => (awaySince = 0));
   win.on('unmaximize', sendWinState);
   win.on('close', saveWindowState);
   win.on('closed', () => {
@@ -1059,6 +1061,20 @@ function trimWhileHidden(hidden) {
   };
   trimTimer = setTimeout(again, 15 * 1000);
 }
+// While the window is open but not being used (you're away from the PC, or in another app for a
+// couple of minutes), tidy up the same way, at most every 10 minutes. Garbage piles up while music
+// plays; Chromium only collects it when memory gets tight, so without this the page grows to
+// 1 GB and stays there. The tidy-up takes a fraction of a second, while nobody is looking.
+let awaySince = 0;
+let lastIdleTrim = Date.now();
+setInterval(() => {
+  if (!win || win.isDestroyed() || win.isMinimized() || store.get('perf')?.trimWhenIdle === false) return;
+  const { powerMonitor } = require('electron');
+  const idle = powerMonitor.getSystemIdleTime() >= 120 || (awaySince && Date.now() - awaySince >= 120 * 1000);
+  if (!idle || Date.now() - lastIdleTrim < 10 * 60 * 1000) return;
+  lastIdleTrim = Date.now();
+  trimMemory();
+}, 30 * 1000).unref?.();
 // What nymori uses right now, all processes together. "Private" memory, like Task Manager shows.
 function perfStats() {
   const m = app.getAppMetrics();
@@ -1197,7 +1213,7 @@ ipcMain.handle('settings:set', async (_e, key, value) => {
     store.set(key, value);
   } else if (key === 'playback.resume' && typeof value === 'boolean') {
     store.set(key, value);
-  } else if (/^perf\.(trimWhenHidden|effects|animations|gpu)$/.test(key) && typeof value === 'boolean') {
+  } else if (/^perf\.(trimWhenHidden|trimWhenIdle|effects|animations|gpu)$/.test(key) && typeof value === 'boolean') {
     store.set(key, value);
     if (key === 'perf.effects' || key === 'perf.animations') sendPerfUi();
     if (key === 'perf.trimWhenHidden' && win?.isMinimized()) trimWhileHidden(value);

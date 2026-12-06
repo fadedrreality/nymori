@@ -308,6 +308,8 @@
         <button class="btn" id="pfTrim">Free memory now</button></div>
       <div class="card"><div class="grow"><b>Free memory when minimized</b><div class="muted">A few seconds after you minimize nymori, it clears caches and memory it isn't using, and again every 5 minutes while it stays minimized. Music keeps playing.</div></div>
         <label class="switch"><input type="checkbox" id="pfHidden"><span></span></label></div>
+      <div class="card"><div class="grow"><b>Free memory when idle</b><div class="muted">The same clean-up while nymori stays open but you're away or in another app for a couple of minutes, at most every 10 minutes. Music keeps playing.</div></div>
+        <label class="switch"><input type="checkbox" id="pfIdle"><span></span></label></div>
       <div class="card"><div class="grow"><b>Glass and blur effects</b><div class="muted">The see-through, blurred panels. Off: solid panels, a bit less work for your graphics card.</div></div>
         <label class="switch"><input type="checkbox" id="pfFx"><span></span></label></div>
       <div class="card"><div class="grow"><b>Animations</b><div class="muted">Sliding, fading and bouncing in the app. Off: everything changes instantly.</div></div>
@@ -1344,6 +1346,7 @@
     const s = await cw.invoke('settings:get');
     const p = s.perf || {};
     $('pfHidden').checked = p.trimWhenHidden !== false;
+    $('pfIdle').checked = p.trimWhenIdle !== false;
     $('pfFx').checked = p.effects !== false;
     $('pfAnim').checked = p.animations !== false;
     $('pfGpu').checked = p.gpu !== false;
@@ -1378,6 +1381,7 @@
   };
   const pfSet = (key, el) => (el.onchange = () => cw.invoke('settings:set', key, el.checked));
   pfSet('perf.trimWhenHidden', $('pfHidden'));
+  pfSet('perf.trimWhenIdle', $('pfIdle'));
   pfSet('perf.effects', $('pfFx'));
   pfSet('perf.animations', $('pfAnim'));
   $('pfGpu').onchange = async () => {

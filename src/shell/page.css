@@ -173,6 +173,12 @@ html.cw-shell body.crossfade-iframe-active .webiIframe {
   display: block !important;
 }
 
+/* While nymori's own page covers SoundCloud's (cw-own-page), don't paint what's underneath: it
+   can't be seen, and drawing it cost about a quarter of the CPU while music plays. It's still laid
+   out and running, so the buttons nymori presses in it still work. */
+html.cw-own-page #app > .l-container,
+html.cw-own-page body > .webiIframe { visibility: hidden !important; }
+
 /* ---------- Home and other two-column pages ----------
    SoundCloud keeps 360px of margin on the main column for its right sidebar. Layouts that hide the
    sidebar give that space back, and carousels grow to fill it (SoundCloud measures them on load). */

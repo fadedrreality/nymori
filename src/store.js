@@ -16,7 +16,7 @@ const DEFAULTS = {
   audio: { output: null }, // { id, label } of the output device, or null for the Windows default
   notifications: { nowPlaying: true }, // Windows notifications from the page (track changes)
   shortcuts: {}, // { [actionId]: 'Ctrl+Shift+B' | '' (off) }, only the ones changed from the defaults
-  perf: { trimWhenHidden: true, effects: true, animations: true, gpu: true }, // Settings → Performance
+  perf: { trimWhenHidden: true, trimWhenIdle: true, effects: true, animations: true, gpu: true }, // Settings → Performance
   prefs: { startPage: 'home' }, // Settings → Preferences: home | feed | library | likes | sets | albums | last
   playback: { resume: true }, // pick up the last song where it was when the app opens
 };

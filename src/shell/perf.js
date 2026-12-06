@@ -36,6 +36,16 @@
   // asking for the frame, so the loop still draws in step with the screen (and still pauses
   // while the window is hidden), just less often. Ids for it are negative so they can't clash
   // with the browser's own (positive) frame ids.
+  // While nymori's own page covers the iframe (cw-own-page on the main page), nobody sees it:
+  // once a second is plenty there, and saves the React work and the garbage it leaves.
+  const COVERED_STEP = 1000;
+  const covered = () => {
+    try {
+      return window !== window.top && window.top.document.documentElement.classList.contains('cw-own-page');
+    } catch {
+      return false;
+    }
+  };
   const raf = window.requestAnimationFrame;
   const caf = window.cancelAnimationFrame;
   const pending = new Map(); // our id -> { timer, frame }
@@ -50,7 +60,7 @@
         pending.delete(id);
         cb(t);
       });
-    }, STEP);
+    }, covered() ? COVERED_STEP : STEP);
     pending.set(id, p);
     return id;
   };
@@ -68,6 +78,29 @@
     if (ms === 1000 / 60 && typeof fn === 'function' && isLoop(fn, /getPosition\(\)/)) ms = STEP;
     return st.call(window, fn, ms, ...rest);
   };
+
+  // SoundCloud's right sidebar has a "credit tracker" widget for artists: an iframe running a whole
+  // second copy of SoundCloud's newer app. Every page that shows the sidebar makes a new one, and
+  // SoundCloud never lets go of the old ones (it keeps a theme listener for each), so they pile
+  // up: hundreds of MB after a while. nymori's layouts hide that sidebar entirely, so there it
+  // gets an empty page instead. In Classic, where the sidebar shows, it loads as usual.
+  // (window.__cwVol.isActive() is true exactly when one of nymori's layouts is on.)
+  if (window === window.top) {
+    const SKIP = /^https:\/\/soundcloud\.com\/n\/embeds\/credit-tracker/;
+    const skip = (el, v) => el instanceof HTMLIFrameElement && SKIP.test(String(v)) && window.__cwVol?.isActive?.();
+    const srcDesc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'src');
+    Object.defineProperty(HTMLIFrameElement.prototype, 'src', {
+      ...srcDesc,
+      set(v) {
+        srcDesc.set.call(this, skip(this, v) ? 'about:blank' : v);
+      },
+    });
+    const setAttr = Element.prototype.setAttribute;
+    Element.prototype.setAttribute = function (name, v) {
+      if (skip(this, v) && String(name).toLowerCase() === 'src') v = 'about:blank';
+      return setAttr.call(this, name, v);
+    };
+  }
 
   // SoundCloud's analytics script (dwt.soundcloud.com/tags.js) asks for the list of cameras and
   // microphones when the page loads. Answering it makes Chromium start its camera service: a
