@@ -2,7 +2,7 @@
 //  - watches SoundCloud's player bar and reports "now playing" to the main process
 //  - runs player commands from the title bar
 //  - exposes `window.nymori`, the API extensions get
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 // nymori's features are for SoundCloud's own pages only. The sign-in popups (Apple, Facebook)
 // load this file too; they get nothing.
@@ -651,6 +651,18 @@ ipcRenderer.on('social:account', (_e, a) => {
 });
 ipcRenderer.on('social:listeners', (_e, n) => emit('listeners', Math.max(0, Number(n) || 0)));
 ipcRenderer.on('overlay:lyrics', (_e, on) => emit('overlayLyrics', !!on));
+// Settings → Performance: effects and animations on or off, and "free memory".
+let perfUi = { effects: true, animations: true };
+ipcRenderer.on('perf:ui', (_e, p) => {
+  perfUi = { effects: p?.effects !== false, animations: p?.animations !== false };
+  emit('perf', perfUi);
+});
+ipcRenderer.on('perf:trim', () => {
+  try {
+    globalThis.gc?.(); // the page's JavaScript heap (one heap for the page and this preload)
+  } catch {}
+  webFrame.clearCache(); // decoded images, fonts and other caches; they reload when needed
+});
 const social = {
   call: (op, ...args) =>
     SOCIAL_OPS.has(op) ? ipcRenderer.invoke('social:call', op, JSON.parse(JSON.stringify(args))) : Promise.reject(new Error('Unknown request')),
@@ -660,10 +672,11 @@ const social = {
 const SHELL_CMDS = new Set(['toggle', 'next', 'prev', 'like', 'shuffle', 'repeat', 'mute', 'queue']);
 expose('nymoriShell', {
   layout: () => layout,
+  perf: () => perfUi,
   state: () => readState(),
   user: () => readUser(),
   window: () => winState,
-  on: (ev, fn) => (['state', 'track', 'pages', 'layout', 'win', 'services', 'update', 'shortcut', 'account', 'listeners', 'overlayLyrics'].includes(ev) ? on(ev, fn) : () => {}),
+  on: (ev, fn) => (['state', 'track', 'pages', 'layout', 'win', 'services', 'update', 'shortcut', 'account', 'listeners', 'overlayLyrics', 'perf'].includes(ev) ? on(ev, fn) : () => {}),
   social,
   update: () => updateState,
   installUpdate: () => ipcRenderer.send('update:install'),

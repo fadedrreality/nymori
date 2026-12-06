@@ -197,6 +197,7 @@
     <button data-tab="audio">Audio output</button>
     <button data-tab="shortcuts">Shortcuts</button>
     <button data-tab="overlay">Overlay</button>
+    <button data-tab="perf">Performance</button>
     <button data-tab="market">Marketplace</button>
     <button data-tab="extensions">Extensions</button>
     <button data-tab="discord">Discord</button>
@@ -285,6 +286,22 @@
       <div class="card"><div class="grow"><b>Ctrl+Shift+M shortcut</b><div class="muted">Show and hide the overlay from any app.</div></div>
         <label class="switch"><input type="checkbox" id="ovKey"><span></span></label></div>
       <div class="actions"><button class="btn" id="ovReset">Move it back to the corner</button></div>
+    </section>
+
+    <section id="perf">
+      <h2>Performance</h2>
+      <p class="sub">Make nymori lighter on your PC. Most of its memory is SoundCloud's own website, which it runs inside.</p>
+      <div class="card"><div class="grow"><b id="pfNow">…</b><div class="muted" id="pfNowSub">What nymori uses right now, all its parts together, like Task Manager shows.</div></div>
+        <button class="btn" id="pfTrim">Free memory now</button></div>
+      <div class="card"><div class="grow"><b>Free memory when minimized</b><div class="muted">A few seconds after you minimize nymori, it clears caches and memory it isn't using, and again every 5 minutes while it stays minimized. Music keeps playing.</div></div>
+        <label class="switch"><input type="checkbox" id="pfHidden"><span></span></label></div>
+      <div class="card"><div class="grow"><b>Glass and blur effects</b><div class="muted">The see-through, blurred panels. Off: solid panels, a bit less work for your graphics card.</div></div>
+        <label class="switch"><input type="checkbox" id="pfFx"><span></span></label></div>
+      <div class="card"><div class="grow"><b>Animations</b><div class="muted">Sliding, fading and bouncing in the app. Off: everything changes instantly.</div></div>
+        <label class="switch"><input type="checkbox" id="pfAnim"><span></span></label></div>
+      <div class="card"><div class="grow"><b>Hardware acceleration</b><div class="muted" id="pfGpuSub">Draws the app with your graphics card. Turn it off only if the app flickers or shows glitches: without it, nymori usually uses more CPU. Takes effect after a restart.</div></div>
+        <button class="btn primary" id="pfRestart" hidden>Restart now</button>
+        <label class="switch"><input type="checkbox" id="pfGpu"><span></span></label></div>
     </section>
 
     <section id="market">
@@ -381,6 +398,7 @@
     document.querySelector(`nav button[data-tab="${tab}"]`).classList.add('active');
     $(tab).classList.add('active');
     if (tab === 'audio') renderAudio();
+    window.perfWatch?.(tab === 'perf');
   }
 
   // Audio output: the devices SoundCloud's page can play to. Listed only when this page opens.
@@ -1272,6 +1290,54 @@
   $('genAuto').onchange = () => cw.invoke('settings:set', 'updates.auto', $('genAuto').checked);
   $('genLogin').onchange = () => cw.invoke('settings:set', 'openAtLogin', $('genLogin').checked);
   $('genNotify').onchange = () => cw.invoke('settings:set', 'notifications.nowPlaying', $('genNotify').checked);
+
+  // ---- Performance
+  let gpuNow = true;
+  async function renderPerf() {
+    const s = await cw.invoke('settings:get');
+    const p = s.perf || {};
+    $('pfHidden').checked = p.trimWhenHidden !== false;
+    $('pfFx').checked = p.effects !== false;
+    $('pfAnim').checked = p.animations !== false;
+    $('pfGpu').checked = p.gpu !== false;
+    gpuNow = (await cw.invoke('perf:info')).gpuNow;
+    $('pfRestart').hidden = $('pfGpu').checked === gpuNow;
+  }
+  const showStats = (st, note) => {
+    if (!st) return;
+    $('pfNow').textContent = `${st.memoryMB.toLocaleString()} MB of memory · ${st.cpu}% CPU`;
+    if (note) $('pfNowSub').textContent = note;
+  };
+  let perfTimer = 0;
+  window.perfWatch = (on) => {
+    clearInterval(perfTimer);
+    if (!on) return;
+    renderPerf();
+    const tick = () => cw.invoke('perf:stats').then((st) => showStats(st));
+    tick();
+    perfTimer = setInterval(tick, 2000);
+  };
+  $('pfTrim').onclick = async () => {
+    $('pfTrim').disabled = true;
+    $('pfTrim').textContent = 'Freeing…';
+    try {
+      const st = await cw.invoke('perf:trim');
+      const freed = st.before - st.memoryMB;
+      showStats(st, freed > 0 ? `Freed ${freed.toLocaleString()} MB.` : 'Nothing much to free right now.');
+    } finally {
+      $('pfTrim').disabled = false;
+      $('pfTrim').textContent = 'Free memory now';
+    }
+  };
+  const pfSet = (key, el) => (el.onchange = () => cw.invoke('settings:set', key, el.checked));
+  pfSet('perf.trimWhenHidden', $('pfHidden'));
+  pfSet('perf.effects', $('pfFx'));
+  pfSet('perf.animations', $('pfAnim'));
+  $('pfGpu').onchange = async () => {
+    await cw.invoke('settings:set', 'perf.gpu', $('pfGpu').checked);
+    $('pfRestart').hidden = $('pfGpu').checked === gpuNow;
+  };
+  $('pfRestart').onclick = () => cw.send('app:restart');
 
   // ---- Overlay
   const OV_PARTS = [['cover', 'Cover'], ['title', 'Song and artist'], ['progress', 'Progress bar'], ['controls', 'Buttons'], ['lyric', 'Lyrics line']];

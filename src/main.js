@@ -40,6 +40,10 @@ const SHELL_DIR = path.join(__dirname, 'shell');
 
 // `npm run dev`: lets scripts/inspect.js drive the app over the DevTools protocol (localhost only).
 if (DEV) app.commandLine.appendSwitch('remote-debugging-port', '9229');
+// Settings → Performance. Hardware acceleration can only change before the app starts.
+if (store.get('perf')?.gpu === false) app.disableHardwareAcceleration();
+// Lets our pages run a garbage collection when nymori frees memory (see trimMemory()).
+app.commandLine.appendSwitch('js-flags', '--expose-gc');
 
 // Look like a normal Chrome so sign-in providers don't reject the embedded browser.
 app.userAgentFallback = app.userAgentFallback.replace(/\s(nymori|Electron)\/\S+/gi, '');
@@ -159,6 +163,9 @@ function createMainWindow({ hidden = false } = {}) {
     for (const v of [bar, sc]) if (v && !v.webContents.isDestroyed()) v.webContents.send('win:state', st);
   };
   win.on('maximize', sendWinState);
+  win.on('minimize', () => trimWhileHidden(true));
+  win.on('restore', () => trimWhileHidden(false));
+  win.on('show', () => trimWhileHidden(false));
   win.on('unmaximize', sendWinState);
   win.on('close', saveWindowState);
   win.on('closed', () => {
@@ -324,6 +331,7 @@ function setupSoundCloudView() {
     await injectExtensions();
     const ov = overlay.settings();
     wc.send('overlay:lyrics', ov.enabled && ov.show.lyric);
+    wc.send('perf:ui', perfUi());
   });
 
   wc.on('page-title-updated', () => updateWindowTitle());
@@ -990,6 +998,56 @@ ipcMain.handle('app:uninstall', async () => {
 });
 ipcMain.handle('np:get', () => nowPlaying);
 
+// ---- Settings → Performance
+const perfUi = () => {
+  const p = store.get('perf') || {};
+  return { effects: p.effects !== false, animations: p.animations !== false };
+};
+const sendPerfUi = () => sc && !sc.webContents.isDestroyed() && sc.webContents.send('perf:ui', perfUi());
+
+// Free memory: every page of ours runs a garbage collection and drops its decoded images and
+// other caches (they come back when needed). Music keeps playing.
+function trimMemory() {
+  const pages = [sc, bar, settingsWin, { webContents: overlay.webContents }];
+  for (const v of pages) {
+    const wc = v?.webContents;
+    if (wc && !wc.isDestroyed()) wc.send('perf:trim');
+  }
+}
+// A little after the window is minimized, then every 5 minutes while it stays minimized.
+let trimTimer = null;
+function trimWhileHidden(hidden) {
+  clearTimeout(trimTimer);
+  trimTimer = null;
+  if (!hidden || store.get('perf')?.trimWhenHidden === false) return;
+  const again = () => {
+    trimMemory();
+    trimTimer = setTimeout(again, 5 * 60 * 1000);
+  };
+  trimTimer = setTimeout(again, 15 * 1000);
+}
+// What nymori uses right now, all processes together. "Private" memory, like Task Manager shows.
+function perfStats() {
+  const m = app.getAppMetrics();
+  const kb = m.reduce((s, p) => s + (p.memory.privateBytes || p.memory.workingSetSize), 0);
+  return { memoryMB: Math.round(kb / 1024), cpu: Math.round(m.reduce((s, p) => s + p.cpu.percentCPUUsage, 0) * 10) / 10, processes: m.length };
+}
+const fromSettings = (e) => settingsWin && !settingsWin.isDestroyed() && e.sender === settingsWin.webContents;
+ipcMain.handle('perf:stats', (e) => (fromSettings(e) ? perfStats() : null));
+ipcMain.handle('perf:trim', async (e) => {
+  if (!fromSettings(e)) return null;
+  const before = perfStats().memoryMB;
+  trimMemory();
+  await new Promise((r) => setTimeout(r, 2500));
+  return { before, ...perfStats() };
+});
+ipcMain.handle('perf:info', () => ({ gpuNow: app.isHardwareAccelerationEnabled?.() ?? true }));
+ipcMain.on('app:restart', (e) => {
+  if (!fromSettings(e)) return;
+  app.relaunch();
+  app.quit();
+});
+
 // Resume on restart: the song you were on and where. SoundCloud brings the song back by itself
 // (at 0:00); the page puts it back at this spot. Saved every 15 s at most, and when the app closes.
 let spotSavedAt = 0;
@@ -1102,6 +1160,10 @@ ipcMain.handle('settings:set', async (_e, key, value) => {
     const out = value && value.id ? { id: String(value.id).slice(0, 200), label: String(value.label || '').slice(0, 200) } : null;
     store.set('audio.output', out);
     sc?.webContents.executeJavaScript(`window.__cwEq && window.__cwEq.setOutput(${JSON.stringify(out)})`).catch(() => {});
+  } else if (/^perf\.(trimWhenHidden|effects|animations|gpu)$/.test(key) && typeof value === 'boolean') {
+    store.set(key, value);
+    if (key === 'perf.effects' || key === 'perf.animations') sendPerfUi();
+    if (key === 'perf.trimWhenHidden' && win?.isMinimized()) trimWhileHidden(value);
   } else if (key === 'notifications.nowPlaying' && typeof value === 'boolean') {
     store.set(key, value);
   } else if (key === 'openAtLogin' && typeof value === 'boolean') {

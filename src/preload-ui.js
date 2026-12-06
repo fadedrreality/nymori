@@ -1,11 +1,11 @@
 // Preload for nymori's own pages (title bar, settings, the overlay).
 // Exposes a small whitelisted IPC bridge and keeps the active theme applied.
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 const SEND = new Set([
   'win:minimize', 'win:maximize', 'win:close', 'nav', 'player:cmd', 'settings:open', 'open-external',
   'auth:open', 'auth:browser', 'auth:help', 'page:open', 'update:install', 'shortcuts:recording', 'app:checkUpdates', 'app:showInstall', 'app:showData', 'ui:swap',
-  'overlay:size', 'overlay:hover',
+  'overlay:size', 'overlay:hover', 'app:restart',
 ]);
 const INVOKE = new Set([
   'auth:setToken', 'auth:signOut', 'pages:get',
@@ -16,7 +16,7 @@ const INVOKE = new Set([
   'account:get', 'account:signIn', 'account:cancel', 'account:reopen', 'account:signOut', 'account:backup',
   'account:restore', 'account:autoBackup', 'account:publish', 'account:myExtensions', 'account:unpublish',
   'account:report', 'account:queue', 'account:decide', 'account:viewExt', 'account:verify', 'shortcuts:list', 'app:info', 'app:uninstall',
-  'overlay:get', 'overlay:set',
+  'overlay:get', 'overlay:set', 'perf:stats', 'perf:trim', 'perf:info',
 ]);
 const EVENTS = new Set(['np', 'win:state', 'rpc:status', 'theme:changed', 'pages', 'update:state', 'account:state', 'settings:changed', 'shortcuts:list', 'shortcuts:key', 'overlay:settings', 'overlay:lyric']);
 
@@ -44,3 +44,10 @@ window.addEventListener('DOMContentLoaded', async () => {
   setThemeCss(await ipcRenderer.invoke('theme:css'));
 });
 ipcRenderer.on('theme:changed', (_e, css) => setThemeCss(css));
+// Settings → Performance: "free memory".
+ipcRenderer.on('perf:trim', () => {
+  try {
+    globalThis.gc?.();
+  } catch {}
+  webFrame.clearCache();
+});

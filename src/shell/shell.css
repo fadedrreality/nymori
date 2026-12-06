@@ -469,3 +469,7 @@ img.fresh { animation: cw-fresh .45s var(--ease); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+/* Settings → Performance: effects and animations off. */
+.app.no-fx { --glass: var(--sf); --blur: 0px; }
+.app.no-fx *, .app.no-fx *::before, .app.no-fx *::after { backdrop-filter: none !important; }
+.app.no-anim *, .app.no-anim *::before, .app.no-anim *::after { animation: none !important; transition: none !important; }

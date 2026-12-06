@@ -129,6 +129,13 @@ style.textContent = css;
 root.appendChild(style);
 
 const app = el('div', 'app');
+// Settings → Performance: glass/blur effects and animations can be turned off.
+function applyPerf(p) {
+  app.classList.toggle('no-fx', p?.effects === false);
+  app.classList.toggle('no-anim', p?.animations === false);
+}
+applyPerf(api.perf?.());
+api.on('perf', applyPerf);
 app.setAttribute('part', 'app');
 root.appendChild(app);
 

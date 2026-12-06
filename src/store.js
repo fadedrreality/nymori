@@ -16,6 +16,7 @@ const DEFAULTS = {
   audio: { output: null }, // { id, label } of the output device, or null for the Windows default
   notifications: { nowPlaying: true }, // Windows notifications from the page (track changes)
   shortcuts: {}, // { [actionId]: 'Ctrl+Shift+B' | '' (off) }, only the ones changed from the defaults
+  perf: { trimWhenHidden: true, effects: true, animations: true, gpu: true }, // Settings → Performance
 };
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
