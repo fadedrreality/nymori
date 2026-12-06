@@ -15,6 +15,7 @@ const DEFAULTS = {
   updates: { auto: true }, // download and install updates by themselves
   audio: { output: null }, // { id, label } of the output device, or null for the Windows default
   notifications: { nowPlaying: true }, // Windows notifications from the page (track changes)
+  shortcutsEnabled: true, // Settings → Shortcuts master switch: off = no shortcuts at all (nymori's, SoundCloud's, extensions')
   shortcuts: {}, // { [actionId]: 'Ctrl+Shift+B' | '' (off) }, only the ones changed from the defaults
   perf: { trimWhenHidden: true, trimWhenIdle: true, effects: true, animations: true, gpu: true }, // Settings → Performance
   prefs: { startPage: 'home' }, // Settings → Preferences: home | feed | library | likes | sets | albums | last

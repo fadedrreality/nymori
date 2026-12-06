@@ -128,6 +128,7 @@
   .eqband.pre input[type=range]::-webkit-slider-thumb { background: var(--cw-text); }
   .eqsep { grid-row: 2; align-self: stretch; border-left: 1px solid var(--cw-border); margin: 0 4px 22px; }
   /* shortcuts */
+  .dim { opacity: .45; pointer-events: none; }
   .scgroup { border: 1px solid var(--cw-border); background: var(--cw-surface); border-radius: var(--cw-radius); margin-bottom: 18px; overflow: hidden; }
   .scrow { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 16px; border-top: 1px solid var(--cw-border); }
   .scrow:first-child { border-top: 0; }
@@ -274,11 +275,15 @@
 
     <section id="shortcuts">
       <h2>Shortcuts</h2>
+      <div class="card"><div class="grow"><b>Keyboard shortcuts</b><div class="muted">Turn off and no key does anything special: not nymori's, SoundCloud's, extensions' or Ctrl+Shift+M.</div></div>
+        <label class="switch"><input type="checkbox" id="scOn"><span></span></label></div>
+      <div id="scBody">
       <p class="sub">Click a shortcut and press the new keys. <b>Backspace</b> turns it off, <b>Esc</b> cancels.</p>
       <div id="scList"></div>
       <div class="actions"><button class="btn" id="scResetAll">Reset all to defaults</button></div>
       <p class="muted" style="font-size:12.5px;line-height:1.6">Player and extension shortcuts don't fire while you're typing in a text field, unless they use Ctrl or Alt.
         App shortcuts need Ctrl, Alt or an F-key. Giving a shortcut keys that another one already uses takes them from the other one.</p>
+      </div>
     </section>
 
     <section id="overlay">
@@ -304,7 +309,7 @@
     <section id="perf">
       <h2>Performance</h2>
       <p class="sub">Make nymori lighter on your PC. Most of its memory is SoundCloud's own website, which it runs inside.</p>
-      <div class="card"><div class="grow"><b id="pfNow">…</b><div class="muted" id="pfNowSub">What nymori uses right now, all its parts together, like Task Manager shows.</div></div>
+      <div class="card"><div class="grow"><b id="pfNow">…</b><div class="muted" id="pfNowSub">What nymori uses right now, all its parts together. It includes memory Windows has set aside for it, so Task Manager shows less.</div></div>
         <button class="btn" id="pfTrim">Free memory now</button></div>
       <div class="card"><div class="grow"><b>Free memory when minimized</b><div class="muted">A few seconds after you minimize nymori, it clears caches and memory it isn't using, and again every 5 minutes while it stays minimized. Music keeps playing.</div></div>
         <label class="switch"><input type="checkbox" id="pfHidden"><span></span></label></div>
@@ -1523,6 +1528,8 @@
     for (const d of data.ext) byExt.set(d.ext, [...(byExt.get(d.ext) || []), d]);
     for (const [ext, defs] of byExt) group(extNames[ext] || ext, defs);
     $('scResetAll').disabled = !Object.keys(data.overrides).length;
+    $('scOn').checked = data.enabled !== false;
+    $('scBody').classList.toggle('dim', data.enabled === false);
   }
 
   // Keys can only do one thing: whatever else used them loses them.
@@ -1573,6 +1580,13 @@
   // Clicking anywhere else, or leaving the window, cancels.
   document.addEventListener('click', () => recording && startRecording(null));
   window.addEventListener('blur', () => recording && startRecording(null));
+
+  $('scOn').onchange = async () => {
+    if (recording) startRecording(null);
+    data.enabled = $('scOn').checked;
+    await cw.invoke('settings:set', 'shortcutsEnabled', data.enabled);
+    render();
+  };
 
   $('scResetAll').onclick = () => {
     data.overrides = {};

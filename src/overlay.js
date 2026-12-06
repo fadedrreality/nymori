@@ -119,8 +119,10 @@ function apply() {
 
 let registered = false;
 function registerShortcut(s) {
-  if (s.shortcut && !registered) registered = globalShortcut.register(SHORTCUT, toggle);
-  else if (!s.shortcut && registered) {
+  // Settings > Shortcuts can turn every shortcut off, this one included.
+  const want = s.shortcut && store.get('shortcutsEnabled') !== false;
+  if (want && !registered) registered = globalShortcut.register(SHORTCUT, toggle);
+  else if (!want && registered) {
     globalShortcut.unregister(SHORTCUT);
     registered = false;
   }
@@ -169,6 +171,7 @@ module.exports = {
   },
   toggle,
   set,
+  refreshShortcut: () => registerShortcut(settings()),
   settings,
   stop() {
     globalShortcut.unregisterAll();

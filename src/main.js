@@ -596,6 +596,11 @@ function handleShortcuts(event, input) {
   if (input.type !== 'keyDown') return;
   const combo = shortcuts.comboOf(input);
   if (!combo) return;
+  // All shortcuts turned off (Settings → Shortcuts): even the default menu's Ctrl+R and Ctrl+Shift+I.
+  if (store.get('shortcutsEnabled') === false) {
+    if (MENU_KEYS[combo]) event.preventDefault();
+    return;
+  }
   const overrides = store.get('shortcuts') || {};
   for (const def of shortcuts.APP) {
     if (shortcuts.effective(def, overrides) !== combo) continue;
@@ -620,7 +625,7 @@ function handleShortcuts(event, input) {
 }
 
 ipcMain.on('shortcuts:get', (e) => {
-  e.returnValue = { player: shortcuts.PLAYER, overrides: store.get('shortcuts') || {} };
+  e.returnValue = { player: shortcuts.PLAYER, overrides: store.get('shortcuts') || {}, enabled: store.get('shortcutsEnabled') !== false };
 });
 ipcMain.on('shortcuts:ext', (e, list) => {
   if (!sc || e.sender !== sc.webContents || !Array.isArray(list)) return;
@@ -635,6 +640,7 @@ ipcMain.handle('shortcuts:list', () => ({
   app: shortcuts.APP,
   ext: extShortcuts,
   overrides: store.get('shortcuts') || {},
+  enabled: store.get('shortcutsEnabled') !== false,
 }));
 ipcMain.on('shortcuts:recording', (e, on) => {
   if (settingsWin && e.sender === settingsWin.webContents) recordingShortcut = !!on;
@@ -910,6 +916,7 @@ async function collectBackup() {
       rpc: { enabled: s.rpc.enabled, showPaused: s.rpc.showPaused, showButton: s.rpc.showButton },
       eq: s.eq,
       shortcuts: s.shortcuts,
+      shortcutsEnabled: s.shortcutsEnabled,
     },
     themes,
     extensions,
@@ -935,6 +942,8 @@ async function applyBackup(data) {
   for (const k of ['enabled', 'showPaused', 'showButton']) if (typeof s.rpc?.[k] === 'boolean') store.set(`rpc.${k}`, s.rpc[k]);
   if (cleanEq(s.eq)) store.set('eq', cleanEq(s.eq));
   if (s.shortcuts) store.set('shortcuts', shortcuts.clean(s.shortcuts));
+  if (typeof s.shortcutsEnabled === 'boolean') store.set('shortcutsEnabled', s.shortcutsEnabled);
+  overlay.refreshShortcut();
   rpc.configure(store.get('rpc'));
   await applyThemeToSoundCloud();
   broadcastUi('theme:changed', currentThemeCss());
@@ -1201,6 +1210,10 @@ ipcMain.handle('settings:set', async (_e, key, value) => {
   } else if (key === 'shortcuts' && value && typeof value === 'object') {
     store.set('shortcuts', shortcuts.clean(value));
     sc?.webContents.send('shortcuts:changed', store.get('shortcuts'));
+  } else if (key === 'shortcutsEnabled' && typeof value === 'boolean') {
+    store.set(key, value);
+    sc?.webContents.send('shortcuts:enabled', value);
+    overlay.refreshShortcut();
   } else if (key === 'updates.auto' && typeof value === 'boolean') {
     store.set('updates.auto', value);
     updater.setAuto(value);

@@ -334,6 +334,7 @@ try {
   shortcutCfg = ipcRenderer.sendSync('shortcuts:get') || shortcutCfg;
 } catch {}
 ipcRenderer.on('shortcuts:changed', (_e, overrides) => (shortcutCfg.overrides = overrides || {}));
+ipcRenderer.on('shortcuts:enabled', (_e, on) => (shortcutCfg.enabled = !!on));
 const keysOf = (def) => (Object.hasOwn(shortcutCfg.overrides, def.id) ? shortcutCfg.overrides[def.id] : def.keys);
 
 // SoundCloud's own keys for these actions. nymori handles them itself, so once one is moved
@@ -384,6 +385,7 @@ function runShortcut(id) {
 }
 ipcRenderer.on('shortcuts:run', (_e, id) => runShortcut(String(id)));
 
+const NAV_KEYS = /^(Shift\+)?(Tab|Enter|NumpadEnter|Escape|Backspace|Delete|Home|End|PageUp|PageDown|F\d{1,2})$|^Arrow(Up|Down|Left|Right)$/;
 const isEditable = (el) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || ''));
 function shortcutFor(e) {
   if (!e.isTrusted) return null; // e.g. the volume steps below, sent to SoundCloud on purpose
@@ -391,6 +393,12 @@ function shortcutFor(e) {
   if (isEditable(e.composedPath()[0]) && !(e.ctrlKey || e.altKey || e.metaKey)) return null;
   const combo = comboOf(e);
   if (!combo) return null;
+  // All shortcuts off: SoundCloud's own single keys (Space, L, M, Shift+arrows…) are kept from it
+  // too. Keys for moving around the page (Tab, Enter, Esc, arrows, Page Up…) still work.
+  if (shortcutCfg.enabled === false) {
+    if (e.ctrlKey || e.altKey || e.metaKey || NAV_KEYS.test(combo)) return null;
+    return { id: '', quiet: true };
+  }
   const def = shortcutCfg.player.find((d) => keysOf(d) === combo) || [...extShortcuts.values()].find((d) => keysOf(d) === combo);
   return def || (SC_KEYS.has(combo) ? { id: '' } : null);
 }
@@ -399,7 +407,7 @@ window.addEventListener(
   (e) => {
     const def = shortcutFor(e);
     if (!def) return;
-    e.preventDefault();
+    if (!def.quiet) e.preventDefault(); // blocked only from SoundCloud: Space still scrolls the page
     e.stopImmediatePropagation();
     // Holding a key repeats it; only the volume should follow that.
     if (def.id && (!e.repeat || /^player\.vol/.test(def.id))) runShortcut(def.id);
@@ -410,8 +418,9 @@ for (const type of ['keypress', 'keyup']) {
   window.addEventListener(
     type,
     (e) => {
-      if (shortcutFor(e)) {
-        e.preventDefault();
+      const def = shortcutFor(e);
+      if (def) {
+        if (!def.quiet) e.preventDefault();
         e.stopImmediatePropagation();
       }
     },
