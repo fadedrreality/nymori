@@ -1,7 +1,7 @@
 {
   "name": "nymori",
   "productName": "nymori",
-  "version": "0.10.3",
+  "version": "0.10.4",
   "description": "A desktop SoundCloud client with themes, extensions and Discord Rich Presence",
   "main": "src/main.js",
   "license": "MIT",
