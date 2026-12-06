@@ -400,32 +400,51 @@ const isOn = (b) => {
   return false;
 };
 // The newer page's comments (on screen): avatar, name, the moment in the track, when, the text.
-function webiComments() {
+// A comment's replies are <li>s inside it: only look at its own parts, not theirs.
+const ownAll = (li, sel) => [...li.querySelectorAll(sel)].filter((n) => n.closest('li') === li);
+const own = (li, sel) => ownAll(li, sel)[0] || null;
+function webiCommentItems() {
   const main = webiHere()?.querySelector('main');
   if (!main) return null;
-  return [...main.querySelectorAll('li')]
-    .filter((li) => onScreen(li) && li.querySelector('img') && li.querySelector('p') && li.querySelector('[role=group]'))
+  return [...main.querySelectorAll('li')].filter((li) => onScreen(li) && own(li, 'img') && own(li, 'p') && own(li, '[role=group]'));
+}
+// Its heart (outlined, or filled once liked); the number of likes sits next to it.
+const commentLikeBtn = (li) => ownAll(li, 'button').find((b) => WEBI_ICONS.like.some((p) => iconOf(b).startsWith(p))) || null;
+function webiComments() {
+  const items = webiCommentItems();
+  if (!items) return null;
+  return items
     .map((li, i) => {
-      const who = [...li.querySelectorAll('a')].find((a) => !a.querySelector('img') && txt(a));
-      const group = li.querySelector('[role=group]');
+      const who = ownAll(li, 'a').find((a) => !a.querySelector('img') && txt(a));
+      const group = own(li, '[role=group]');
       const hidden = [...group.querySelectorAll(':scope > span[aria-hidden]')];
+      const like = commentLikeBtn(li);
+      const likes = like ? parseInt(txt(like.parentElement?.nextElementSibling), 10) : NaN;
       return {
         i,
         webi: true,
         user: txt(who),
         href: who ? new URL(who.href).pathname : '',
-        avatar: (li.querySelector('img')?.src || '').replace(/-large\./, '-t50x50.'),
+        avatar: (own(li, 'img')?.src || '').replace(/-large\./, '-t50x50.'),
         at: txt(group.querySelector('[role=button]')),
         when: txt(hidden[hidden.length - 1]),
-        body: [...li.querySelectorAll('p')].map((p) => p.textContent.trim()).filter(Boolean).join('\n'),
+        body: ownAll(li, 'p').map((p) => p.textContent.trim()).filter(Boolean).join('\n'),
+        canLike: !!like,
+        liked: isOn(like),
+        likes: Number.isFinite(likes) ? likes : 0,
       };
     })
     .filter((c) => c.user && c.body);
 }
 function webiCommentAt(i) {
-  const main = webiHere()?.querySelector('main');
-  const li = main && [...main.querySelectorAll('li')].filter((l) => onScreen(l) && l.querySelector('img') && l.querySelector('p') && l.querySelector('[role=group]'))[i];
-  li?.querySelector('[role=group] [role=button]')?.click();
+  const li = webiCommentItems()?.[i];
+  (li && own(li, '[role=group]'))?.querySelector('[role=button]')?.click();
+}
+function webiCommentLike(i) {
+  const li = webiCommentItems()?.[i];
+  const b = li && commentLikeBtn(li);
+  b?.click();
+  return !!b;
 }
 
 // A compact track or playlist (the related tracks and "in albums/playlists" lists).
@@ -1166,6 +1185,33 @@ function commentRow(c) {
   }
   if (c.when) head.append(el('span', 't-cwhen', c.when));
   r.append(pic, el('div', 't-cbody', head, el('p', '', c.body)));
+  if (c.canLike) {
+    const n = el('span', '', c.likes ? count(c.likes) : '');
+    const like = el('button', `t-clike${c.liked ? ' is-on' : ''}`, icon(c.liked ? 'heart' : 'heartLine'), n);
+    like.type = 'button';
+    like.title = c.liked ? 'Unlike this comment' : 'Like this comment';
+    like.setAttribute('aria-pressed', String(!!c.liked));
+    const show = (on, likes) => {
+      like.classList.toggle('is-on', on);
+      like.title = on ? 'Unlike this comment' : 'Like this comment';
+      like.setAttribute('aria-pressed', String(on));
+      like.replaceChildren(icon(on ? 'heart' : 'heartLine'), el('span', '', likes ? count(likes) : ''));
+    };
+    like.addEventListener('click', () => {
+      const wasOn = like.classList.contains('is-on');
+      const was = parseInt(like.textContent, 10) || 0;
+      if (!webiCommentLike(c.i)) return;
+      // Show it right away, then match what SoundCloud's page really shows (this row is kept
+      // between redraws, so it wouldn't be redrawn if the like didn't go through).
+      show(!wasOn, Math.max(0, was + (wasOn ? -1 : 1)));
+      setTimeout(() => {
+        const now = webiComments()?.[c.i];
+        if (now && now.user === c.user && now.body === c.body) show(now.liked, now.likes);
+        paintTrack();
+      }, 1500);
+    });
+    r.append(like);
+  }
   return r;
 }
 
