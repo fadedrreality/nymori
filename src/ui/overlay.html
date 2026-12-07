@@ -1,0 +1,190 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https://*.sndcdn.com; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
+<title>nymori overlay</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  html, body { background: transparent !important; overflow: hidden; user-select: none; height: auto; }
+  body { padding: 8px; width: max-content; }
+  .ov {
+    --s: 1; --o: .9; --r: 16px;
+    zoom: var(--s);
+    position: relative; color: var(--cw-text); border-radius: var(--r);
+    background: color-mix(in srgb, var(--cw-bg) calc(var(--o) * 100%), transparent);
+    border: 1px solid color-mix(in srgb, var(--cw-text) 10%, transparent);
+    box-shadow: 0 4px 6px rgba(0, 0, 0, .25);
+    transition: opacity .3s;
+  }
+  .ov.idle { opacity: .6; }
+  .ov.unlocked { -webkit-app-region: drag; cursor: move; outline: 2px dashed var(--cw-accent); outline-offset: 3px; }
+  .ov button, .ov .lockbtn { -webkit-app-region: no-drag; }
+  .cover { flex: none; background: var(--cw-surface-2) center / cover no-repeat; border-radius: calc(var(--r) * .6); }
+  .cover.fresh { animation: fresh .45s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes fresh { from { opacity: 0; transform: scale(.92); } }
+  .info { min-width: 0; flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+  .t, .a { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .t { font-weight: 650; font-size: 14px; }
+  .a { color: var(--cw-muted); font-size: 12.5px; }
+  .bar { height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--cw-text) 16%, transparent); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(0); background: var(--cw-accent); border-radius: inherit; }
+  .ctrls { display: flex; align-items: center; gap: 2px; }
+  .ctrls button {
+    width: 30px; height: 30px; border: 0; border-radius: 50%; background: none; color: var(--cw-text); cursor: pointer;
+    display: grid; place-items: center; transition: background .15s, transform .12s;
+  }
+  .ctrls button:hover { background: color-mix(in srgb, var(--cw-text) 12%, transparent); }
+  .ctrls button:active { transform: scale(.9); }
+  .ctrls button.play { background: var(--cw-accent); color: var(--cw-accent-text); width: 34px; height: 34px; }
+  .ctrls svg { width: 18px; height: 18px; fill: currentColor; }
+  .lyric { font-size: 13px; font-weight: 600; text-align: center; padding: 0 14px 10px; min-height: 1.4em; transition: opacity .25s; }
+  .lyric.swap { animation: lyric .35s cubic-bezier(.2, .8, .2, 1); }
+  @keyframes lyric { from { opacity: 0; transform: translateY(6px); } }
+  .lockbtn {
+    position: absolute; top: -7px; right: -7px; width: 22px; height: 24px; border-radius: 50%; border: 0; cursor: pointer;
+    background: var(--cw-accent); color: var(--cw-accent-text); display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.4);
+  }
+  .lockbtn svg { width: 13px; height: 13px; fill: currentColor; }
+  .ov:not(.unlocked) .lockbtn { display: none; }
+  [hidden] { display: none !important; }
+
+  /* card: cover on the left, title, progress and buttons on the right */
+  .ov.card .main { display: flex; gap: 12px; padding: 10px; width: 360px; align-items: center; }
+  .ov.card .cover { width: 76px; height: 76px; }
+  .ov.card .bar { margin-top: 6px; }
+  .ov.card .ctrls { margin-top: 4px; }
+  /* pill: one slim line */
+  .ov.pill { border-radius: max(var(--r), 22px); }
+  .ov.pill .main { display: flex; gap: 10px; padding: 6px 8px 6px 6px; width: 340px; align-items: center; }
+  .ov.pill .cover { width: 40px; height: 40px; border-radius: 50%; }
+  .ov.pill .bar { position: absolute; left: 18px; right: 18px; bottom: 0; height: 2px; }
+  .ov.pill .info { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; }
+  .ov.pill .t { grid-column: 1; grid-row: 1; }
+  .ov.pill .a { grid-column: 1; grid-row: 2; }
+  .ov.pill .ctrls { grid-column: 2; grid-row: 1 / span 2; }
+  .ov.pill .lyric { padding-top: 2px; }
+  .ov.pill .t { font-size: 13px; }
+  .ov.pill .a { font-size: 12px; }
+  /* art: the cover, with the song over its bottom edge */
+  .ov.art .main { position: relative; width: 180px; height: 180px; overflow: hidden; border-radius: var(--r); }
+  .ov.art .cover { position: absolute; inset: 0; width: auto; height: auto; border-radius: 0; }
+  .ov.art .info { position: absolute; left: 0; right: 0; bottom: 0; padding: 30px 10px 10px; background: linear-gradient(transparent, rgba(0,0,0,.75)); color: #fff; }
+  .ov.art .a { color: rgba(255,255,255,.75); }
+  .ov.art .ctrls { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -60%); opacity: 0; transition: opacity .2s; }
+  .ov.art:hover .ctrls { opacity: 1; }
+  .ov.art .ctrls button { color: #fff; background: rgba(0,0,0,.45); }
+  .ov.art .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0; }
+  .ov.art .lyric { padding-top: 8px; width: 180px; }
+</style>
+</head>
+<body>
+<div class="ov card" id="ov">
+  <div class="main">
+    <div class="cover" id="cover"></div>
+    <div class="info" id="info">
+      <div class="t" id="title">Nothing playing</div>
+      <div class="a" id="artist">Play something in nymori</div>
+      <div class="bar" id="bar"><i id="fill"></i></div>
+      <div class="ctrls" id="ctrls">
+        <button id="prev" title="Previous"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+        <button id="toggle" class="play" title="Play / Pause"><svg viewBox="0 0 24 24"><path id="toggleIcon" d="M8 5v14l11-7z"/></svg></button>
+        <button id="next" title="Next"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
+      </div>
+    </div>
+  </div>
+  <div class="lyric" id="lyric" hidden></div>
+  <button class="lockbtn" id="lock" title="Lock: clicks go through it (unlock in Settings → Overlay)"><svg viewBox="0 0 24 24"><path d="M18 8h-1V6a5 5 0 0 0-10 0v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zM9 6a3 3 0 0 1 6 0v2H9V6z"/></svg></button>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const ov = $('ov');
+const PLAY = 'M8 5v14l11-7z';
+const PAUSE = 'M6 5h4v14H6zm8 0h4v14h-4z';
+let s = null; // overlay settings
+let np = null;
+let stamp = 0;
+let lastArt = '';
+
+// The window follows the widget's size.
+function fit() {
+  const r = document.body.getBoundingClientRect();
+  cw.send('overlay:size', Math.ceil(r.width), Math.ceil(r.height));
+}
+new ResizeObserver(fit).observe(ov);
+
+function applySettings(next) {
+  s = next;
+  ov.className = `ov ${s.style}${s.locked ? '' : ' unlocked'}`;
+  ov.style.setProperty('--s', s.scale);
+  ov.style.setProperty('--o', s.opacity);
+  ov.style.setProperty('--r', `${s.radius}px`);
+  $('cover').hidden = !s.show.cover && s.style !== 'art';
+  $('title').hidden = $('artist').hidden = !s.show.title;
+  $('bar').hidden = !s.show.progress;
+  $('ctrls').hidden = !s.show.controls;
+  $('lyric').hidden = !s.show.lyric;
+  paint();
+  fit();
+}
+
+function paint() {
+  ov.classList.toggle('idle', !np || !np.playing);
+  if (!np) return;
+  $('title').textContent = np.title || '';
+  $('artist').textContent = np.artist || '';
+  const art = /^https:\/\/i\d*\.sndcdn\.com\//.test(np.artwork || '') ? np.artwork : '';
+  if (art !== lastArt) {
+    lastArt = art;
+    const c = $('cover');
+    c.style.backgroundImage = art ? `url("${art.replace(/["\\]/g, '')}")` : '';
+    c.classList.remove('fresh');
+    void c.offsetWidth;
+    c.classList.add('fresh');
+  }
+  $('toggleIcon').setAttribute('d', np.playing ? PAUSE : PLAY);
+  tick();
+}
+
+// The progress bar moves by itself between updates (once a second is plenty here).
+function tick() {
+  if (!np || !np.duration) return ($('fill').style.transform = 'scaleX(0)');
+  const pos = np.position + (np.playing ? (performance.now() - stamp) / 1000 : 0);
+  $('fill').style.transform = `scaleX(${Math.min(1, pos / np.duration)})`;
+}
+setInterval(tick, 1000);
+
+function setNp(data) {
+  np = data;
+  stamp = performance.now();
+  if (s) paint();
+}
+
+let lyricText = null;
+cw.on('overlay:lyric', (text) => {
+  if (text === lyricText) return;
+  lyricText = text;
+  const l = $('lyric');
+  l.textContent = text;
+  l.classList.remove('swap');
+  void l.offsetWidth;
+  if (text) l.classList.add('swap');
+});
+
+for (const [id, cmd] of [['prev', 'prev'], ['toggle', 'toggle'], ['next', 'next']]) {
+  $(id).addEventListener('click', () => cw.send('player:cmd', cmd));
+}
+$('lock').addEventListener('click', () => cw.invoke('overlay:set', { locked: true }));
+// Locked, the overlay lets clicks through, except while the mouse is over one of its buttons.
+for (const b of document.querySelectorAll('.ctrls button')) {
+  b.addEventListener('mouseenter', () => cw.send('overlay:hover', true));
+  b.addEventListener('mouseleave', () => cw.send('overlay:hover', false));
+}
+
+cw.on('overlay:settings', applySettings);
+cw.on('np', setNp);
+cw.invoke('np:get').then(setNp);
+cw.invoke('overlay:get').then(applySettings);
+</script>
+</body>
+</html>
