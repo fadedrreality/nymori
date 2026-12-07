@@ -30,7 +30,7 @@ if (ON_SOUNDCLOUD) try {
   console.error('[nymori] equalizer failed to start', e);
 }
 
-const VERSION = '0.10.7';
+const VERSION = '0.10.8';
 const $ = (sel) => document.querySelector(sel);
 
 // SoundCloud's player bar selectors. If SoundCloud changes its markup, fix them here.
