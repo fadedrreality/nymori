@@ -637,6 +637,7 @@ expose('nymoriShell', {
     setTimeout(poll, 120);
   },
   navigate,
+  copyLink: (url) => ipcRenderer.sendSync('shell:copyLink', String(url || '')),
   search: (q) => q && navigate(`/search?q=${encodeURIComponent(String(q).slice(0, 200))}`),
   signIn: () => openSignIn(),
   pages: () => ({ pages: pageList(), active: openPageId }),

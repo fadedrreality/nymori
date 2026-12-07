@@ -294,6 +294,248 @@ function addToPlaylist(id) {
   }
 }
 
+let toastTimer = 0;
+const toastEl = el('div', 'stoast');
+app.append(toastEl);
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('on'), 2600);
+}
+
+const atpHide = document.createElement('style');
+atpHide.textContent = '.modal:has(.addToPlaylistList),.modal:has(.addToPlaylistList) *,.modal:has(.createPlaylist__saveButton),.modal:has(.createPlaylist__saveButton) *{visibility:hidden!important;pointer-events:none!important;opacity:0!important}';
+const atpModal = () => [...document.querySelectorAll('.modal')].find((m) => m.querySelector('.addToPlaylistList, .createPlaylist__saveButton')) || null;
+const atpTabs = (mod) => [...mod.querySelectorAll('.tabs__tab')];
+function atpRead(mod) {
+  return [...mod.querySelectorAll('.addToPlaylistList__item')].map((li) => {
+    const a = li.querySelector('.addToPlaylistItem__titleLink');
+    const b = li.querySelector('.addToPlaylistButton');
+    return {
+      href: hrefOf(a),
+      title: txt(a),
+      art: artOf(li).replace(/-t300x300\./, '-t200x200.'),
+      count: parseInt(txt(li.querySelector('.addToPlaylistItem__count')), 10),
+      private: !!li.querySelector('.sc-label-private'),
+      added: !!b && (b.classList.contains('sc-button-selected') || b.getAttribute('aria-pressed') === 'true'),
+      can: !!b && !b.disabled,
+    };
+  }).filter((p) => p.href && p.title);
+}
+const CHECK = 'M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z';
+let atp = null;
+function closeAtp() {
+  if (!atp) return;
+  const a = atp;
+  atp = null;
+  clearInterval(a.timer);
+  removeEventListener('keydown', a.onKey, true);
+  a.back.classList.remove('on');
+  setTimeout(() => a.back.remove(), 200);
+  atpModal()?.querySelector('.modal__closeButton')?.click();
+  setTimeout(() => {
+    if (!atp) atpHide.remove();
+  }, 600);
+}
+function openAtp(m) {
+  closeAtp();
+  if (!m.id) return;
+  (document.head || document.documentElement).appendChild(atpHide);
+  if (!addToPlaylist(m.id)) {
+    atpHide.remove();
+    scOwnFor = location.href;
+    update();
+    return;
+  }
+  const list = el('div', 'atp-list', el('p', 'atp-note', 'Loading your playlists…'));
+  const q = el('input', 'filter-in');
+  q.type = 'search';
+  q.placeholder = 'Find a playlist';
+  q.spellcheck = false;
+  const name = el('input', 'atp-name');
+  name.placeholder = 'Playlist name';
+  name.maxLength = 100;
+  name.spellcheck = false;
+  const priv = el('input');
+  priv.type = 'checkbox';
+  const make = el('button', 'atp-make', 'Create');
+  make.type = 'button';
+  const form = el('div', 'atp-form', name, el('label', 'atp-priv', priv, icon(LOCK), 'Private'), make);
+  form.hidden = true;
+  const newBtn = el('button', 'atp-new', el('span', 'atp-plus', icon('M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z')), el('span', '', 'New playlist'));
+  newBtn.type = 'button';
+  newBtn.addEventListener('click', () => {
+    form.hidden = !form.hidden;
+    newBtn.classList.toggle('is-on', !form.hidden);
+    if (!form.hidden) {
+      name.value ||= m.title.slice(0, 100);
+      name.focus();
+      name.select();
+    }
+  });
+  const shut = el('button', 'atp-x', icon('close'));
+  shut.type = 'button';
+  shut.title = 'Close';
+  shut.addEventListener('click', closeAtp);
+  const panel = el(
+    'div',
+    'atp',
+    el('div', 'atp-head', artBox({ art: m.art, title: m.title }, 'atp-cover'), el('div', 'atp-titles', el('span', 'hero-eyebrow', 'Add to playlist'), el('div', 'atp-track', m.title)), shut),
+    el('label', 'filter atp-find', icon('search'), q),
+    newBtn,
+    form,
+    list
+  );
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-label', 'Add to playlist');
+  const back = el('div', 'atp-back', panel);
+  back.addEventListener('mousedown', (e) => {
+    if (e.target === back) closeAtp();
+  });
+  app.append(back);
+  requestAnimationFrame(() => back.classList.add('on'));
+  const me = { back, timer: 0, json: '', pending: new Map(), making: 0, onKey: null, seen: false, opened: Date.now(), first: new Map() };
+  me.onKey = (e) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      e.preventDefault();
+      closeAtp();
+    }
+  };
+  addEventListener('keydown', me.onKey, true);
+  atp = me;
+
+  const draw = (items) => {
+    const f = q.value.trim().toLowerCase();
+    const shown = items.filter((p) => !f || p.title.toLowerCase().includes(f));
+    const json = JSON.stringify([f, shown, [...me.pending]]);
+    if (json === me.json) return;
+    me.json = json;
+    if (!items.length) return list.replaceChildren(el('p', 'atp-note', 'You don’t have any playlists yet. Make one above.'));
+    if (!shown.length) return list.replaceChildren(el('p', 'atp-note', `No playlist called “${q.value.trim()}”.`));
+    list.replaceChildren(
+      ...shown.map((p) => {
+        const wait = me.pending.has(p.href);
+        const on = wait ? me.pending.get(p.href) : p.added;
+        const btn = el('button', `atp-add${on ? ' is-on' : ''}${wait ? ' is-wait' : ''}`, icon(on ? CHECK : 'M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z'), el('span', '', on ? 'Added' : 'Add'));
+        btn.type = 'button';
+        btn.disabled = !p.can || wait;
+        btn.title = on ? `Remove from ${p.title}` : `Add to ${p.title}`;
+        btn.addEventListener('click', () => {
+          const mod = atpModal();
+          const li = mod && [...mod.querySelectorAll('.addToPlaylistList__item')].find((x) => hrefOf(x.querySelector('.addToPlaylistItem__titleLink')) === p.href);
+          const b = li?.querySelector('.addToPlaylistButton');
+          if (!b) return toast('Couldn’t reach SoundCloud, try again');
+          me.pending.set(p.href, !on);
+          b.click();
+          setTimeout(() => {
+            if (me.pending.get(p.href) === !on) me.pending.delete(p.href);
+          }, 4000);
+          tick();
+        });
+        if (!me.first.has(p.href)) me.first.set(p.href, { count: p.count, added: p.added });
+        const was = me.first.get(p.href);
+        const n = Math.max(0, was.count + (on ? 1 : 0) - (was.added ? 1 : 0));
+        const sub = el('span', 'atp-sub', p.private ? el('span', 'atp-lock', icon(LOCK)) : null, Number.isFinite(n) ? `${n} ${n === 1 ? 'track' : 'tracks'}` : '');
+        return el('div', `atp-row${on ? ' is-on' : ''}`, artBox({ art: p.art, title: p.title }, 'atp-art'), el('div', 'atp-info', el('div', 'atp-ttl', p.title), sub), btn);
+      })
+    );
+  };
+  const tick = () => {
+    if (atp !== me) return;
+    const mod = atpModal();
+    if (!mod) {
+      if (me.seen) return closeAtp();
+      if (Date.now() - me.opened > 6000) {
+        toast('Couldn’t reach SoundCloud, try again');
+        closeAtp();
+      }
+      return;
+    }
+    me.seen = true;
+    if (document.querySelector('iframe[src*="captcha-delivery.com"]')) {
+      toast('SoundCloud wants to check you’re human first');
+      return closeAtp();
+    }
+    const items = atpRead(mod);
+    for (const [href, want] of me.pending) if (items.find((p) => p.href === href)?.added === want) me.pending.delete(href);
+    if (items.length || mod.querySelector('.addToPlaylistList__item, .sc-list-empty, .emptyNetworkPage, .addToPlaylistList')) {
+      if (items.length || !mod.querySelector('.loading, .sc-loading')) draw(items);
+    }
+    const scroller = mod.querySelector('.lazyLoadingList');
+    if (scroller && mod.querySelector('.loading, .sc-loading')) mod.scrollTop = mod.scrollHeight;
+  };
+  q.addEventListener('input', tick);
+  const madeIds = (title) => {
+    modelStores();
+    return new Set(Object.values(scFound.playlist || {}).map((x) => x?.attributes).filter((a) => a?.id && a.title === title).map((a) => a.id));
+  };
+  const idle = () => {
+    me.making = 0;
+    make.disabled = false;
+    make.textContent = 'Create';
+  };
+  const create = () => {
+    const title = name.value.trim();
+    const mod = atpModal();
+    if (!title || !mod || me.making) return;
+    const tab = atpTabs(mod)[1];
+    if (!tab) return toast('Couldn’t reach SoundCloud, try again');
+    tab.click();
+    me.making = title;
+    make.disabled = true;
+    make.textContent = 'Creating…';
+    const before = madeIds(title);
+    const start = Date.now();
+    const ready = setInterval(() => {
+      if (atp !== me) return clearInterval(ready);
+      const box = mod.querySelector('.createPlaylist');
+      const save = box?.querySelector('.createPlaylist__saveButton');
+      const input = box?.querySelector('.createPlaylist__title input');
+      const hasSong = !!box?.querySelector('.createPlaylistSounds li');
+      if (!(save && input && hasSong)) {
+        if (Date.now() - start > 5000) {
+          clearInterval(ready);
+          idle();
+          toast('Couldn’t reach SoundCloud, try again');
+        }
+        return;
+      }
+      clearInterval(ready);
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, title);
+      for (const t of ['keydown', 'input', 'keyup', 'change', 'blur']) input.dispatchEvent(new Event(t, { bubbles: true }));
+      box.querySelector(`input[type=radio][value=${priv.checked ? 'private' : 'public'}]`)?.click();
+      setTimeout(() => {
+        save.click();
+        const sent = Date.now();
+        const check = setInterval(() => {
+          if (atp !== me) return clearInterval(check);
+          const made = [...madeIds(title)].some((id) => !before.has(id));
+          if (made) {
+            clearInterval(check);
+            idle();
+            toast(`Made “${title}” with this song in it`);
+            closeAtp();
+          } else if (Date.now() - sent > 12000) {
+            clearInterval(check);
+            idle();
+            atpTabs(mod)[0]?.click();
+            toast('SoundCloud didn’t make the playlist. Try again, or use SoundCloud’s version.');
+          }
+        }, 300);
+      }, 150);
+    }, 150);
+  };
+  make.addEventListener('click', create);
+  name.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') create();
+  });
+  me.timer = setInterval(tick, 300);
+  setTimeout(() => q.focus(), 50);
+}
+
 const LIBRARY_LISTS = new Set(['library-playlist', 'like']);
 function forgetLibrary(olderThan = 0) {
   modelStores();
@@ -428,6 +670,7 @@ function readTrack() {
     id: a.id,
     href: path,
     url: noSecret(a.permalink_url),
+    link: (a.permalink_url || '').split(/[?#]/)[0],
     title: a.title || '',
     art: bigArt(a.artwork_url || u.avatar_url),
     artist: { name: u.username || '', href: (u.permalink_url || '').replace(/^https?:\/\/[^/]+/, ''), avatar: (u.avatar_url || '').replace(/-large\./, '-t200x200.'), verified: !!u.verified, followers: num(u.followers_count) },
@@ -537,6 +780,121 @@ function readProfile() {
   };
 }
 
+const SET_PATH = /^\/([^/]+)\/sets\/([^/]+)(\/s-[A-Za-z0-9]+)?\/?$/;
+const isSetPath = (p) => SET_PATH.test(p) && !NOT_PERSON.test(p);
+const pathOf = (u) => (u || '').replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0];
+const SET_SEL = {
+  like: '.listenEngagement__footer .sc-button-like',
+  repost: '.listenEngagement__footer .sc-button-repost',
+  queue: '.listenEngagement__footer .sc-button-queue',
+  follow: '.l-about-left .sc-button-follow, .userBadge .sc-button-follow',
+  play: '.fullListenHero .sc-button-play',
+};
+const setBtn = (kind) => document.querySelector(SET_SEL[kind]);
+const SET_LABEL = { album: 'Album', ep: 'EP', single: 'Single', compilation: 'Compilation' };
+function soundsById() {
+  modelStores();
+  const store = scFound.sound;
+  const out = new Map();
+  if (!store) return out;
+  for (const m of Object.values(store)) {
+    const a = m?.attributes;
+    if (a?.id && a.title) out.set(a.id, a);
+  }
+  return out;
+}
+const stubAsked = new Map();
+const STUB_BATCH = 6;
+const STUB_GIVE_UP = 10000;
+function fillStubs(ids) {
+  const store = scFound.sound;
+  if (!store) return;
+  let n = 0;
+  for (const id of ids) {
+    if (n >= STUB_BATCH) break;
+    if (stubAsked.has(id)) continue;
+    const m = store[id];
+    if (typeof m?.fetch !== 'function') continue;
+    stubAsked.set(id, Date.now());
+    n++;
+    try {
+      m.fetch();
+    } catch {}
+  }
+}
+function readPlaylist() {
+  const path = location.pathname.replace(/\/$/, '');
+  const details = scDetails();
+  const a = details.get(path) || details.get(noSecret(path));
+  if (!a || a.kind !== 'playlist') return null;
+  const heroTitle = document.querySelector('.fullListenHero .soundTitle__title');
+  if (!heroTitle || txt(heroTitle) !== txt({ textContent: a.title })) return null;
+  const u = a.user || {};
+  const owner = pathOf(u.permalink_url);
+  trackArtist = owner;
+  const list = a.tracks || [];
+  const known = list.some((t) => !t.title) ? soundsById() : null;
+  const tracks = list.map((t, i) => {
+    const s = t.title ? t : known?.get(t.id);
+    if (!s) {
+      const at = stubAsked.get(t.id);
+      return at && Date.now() - at > STUB_GIVE_UP ? { i, id: t.id, gone: true } : { i, id: t.id, loading: true };
+    }
+    const su = s.user || {};
+    return {
+      i,
+      id: s.id,
+      title: s.title,
+      href: pathOf(s.permalink_url),
+      url: noSecret(s.permalink_url),
+      art: (s.artwork_url || su.avatar_url || '').replace(/-large\./, '-t200x200.'),
+      sub: su.username || '',
+      subHref: pathOf(su.permalink_url),
+      genre: (s.genre || '').trim(),
+      plays: num(s.playback_count),
+      likes: num(s.likes_count),
+      dur: num(s.full_duration || s.duration),
+      blocked: s.policy === 'BLOCK',
+    };
+  });
+  fillStubs(tracks.filter((t) => t.loading).map((t) => t.id));
+  const tags = [];
+  if (a.genre) tags.push(a.genre.trim());
+  for (const m of (a.tag_list || '').matchAll(/"([^"]+)"|(\S+)/g)) tags.push((m[1] || m[2]).trim());
+  const firstArt = tracks.find((t) => t.art)?.art || '';
+  const album = !!a.is_album || /^(album|ep|single|compilation)$/.test(a.set_type || '');
+  const follow = setBtn('follow');
+  return {
+    kind: 'set',
+    id: a.id,
+    href: path,
+    url: noSecret(a.permalink_url),
+    link: (a.permalink_url || '').split(/[?#]/)[0],
+    title: a.title || '',
+    label: album ? SET_LABEL[a.set_type] || 'Album' : 'Playlist',
+    art: bigArt(a.artwork_url || firstArt || u.avatar_url),
+    private: a.sharing === 'private',
+    artist: { name: u.username || '', href: owner, avatar: (u.avatar_url || '').replace(/-large\./, '-t200x200.'), verified: !!u.verified, followers: num(u.followers_count) },
+    mine: !!owner && api.user()?.href === owner,
+    date: a.release_date || a.display_date || a.published_at || a.created_at || '',
+    updated: a.last_modified || '',
+    count: num(a.track_count) ?? tracks.length,
+    dur: num(a.duration),
+    likes: num(a.likes_count),
+    reposts: num(a.reposts_count),
+    description: plainText(a.description),
+    tags: [...new Set(tags.filter(Boolean))].slice(0, 8),
+    liked: isOn(setBtn('like')),
+    reposted: isOn(setBtn('repost')),
+    canLike: !!setBtn('like'),
+    canRepost: !!setBtn('repost'),
+    canQueue: !!setBtn('queue'),
+    canFollow: !!follow,
+    following: isOn(follow),
+    tracks,
+  };
+}
+
 const ROUTES = [
   { match: /^\/(discover)?\/?$/, read: readHome },
   { match: /^\/search(\/(sounds|people|albums|sets))?\/?$/, read: readSearch },
@@ -544,6 +902,7 @@ const ROUTES = [
   { match: /^\/you\/likes\/?$/, read: () => readCategory('likes') },
   { match: /^\/you\/sets\/?$/, read: () => readCategory('sets') },
   { match: /^\/you\/albums\/?$/, read: () => readCategory('albums') },
+  { match: { test: isSetPath }, read: readPlaylist },
   { match: { test: isProfilePath }, read: readProfile },
   { match: { test: isTrackPath }, read: readTrack },
 ];
@@ -969,6 +1328,11 @@ function actBtn(ic, label, on, onClick) {
   b.addEventListener('click', onClick);
   return b;
 }
+const copyLink = (m) => {
+  const url = m.link || (location.origin + m.href);
+  if (nymoriShell.copyLink?.(url)) toast('Link copied');
+  else press('copy')();
+};
 const press = (kind) => () => {
   trackBtn(kind)?.click();
   setTimeout(update, 250);
@@ -1010,8 +1374,8 @@ function trackHero(m) {
     actBtn(m.liked ? 'heart' : 'heartLine', m.liked ? 'Liked' : 'Like', m.liked, press('like')),
     actBtn('repeat', m.reposted ? 'Reposted' : 'Repost', m.reposted, press('repost')),
     m.canQueue ? actBtn('queue', 'Next up', false, press('queue')) : null,
-    m.id ? actBtn('playlistAdd', 'Add to playlist', false, () => addToPlaylist(m.id) || ((scOwnFor = location.href), update())) : null,
-    actBtn('M10.6 13.4a1 1 0 0 1 0-1.4l3.5-3.5a1 1 0 1 1 1.4 1.4L12 13.4a1 1 0 0 1-1.4 0M8.5 20a4.5 4.5 0 0 1-3.2-7.7l2.1-2.1 1.4 1.4-2.1 2.1a2.5 2.5 0 0 0 3.5 3.5l2.1-2.1 1.4 1.4-2.1 2.1A4.5 4.5 0 0 1 8.5 20m8-5.8-1.4-1.4 2.1-2.1a2.5 2.5 0 0 0-3.5-3.5l-2.1 2.1-1.4-1.4 2.1-2.1a4.5 4.5 0 0 1 6.4 6.4z', 'Copy link', false, press('copy')),
+    m.id ? actBtn('playlistAdd', 'Add to playlist', false, () => openAtp(m)) : null,
+    actBtn(LINK, 'Copy link', false, () => copyLink(m)),
     escape
   );
   hero.append(
@@ -1049,7 +1413,7 @@ function artistCard(m) {
     e.stopPropagation();
     press('follow')();
   });
-  card.append(pic, el('div', 'info', name, el('span', 'sub', a.followers === undefined ? '' : `${count(a.followers)} followers`)), m.canFollow ? follow : null);
+  card.append(pic, el('div', 'info', name, el('span', 'sub', a.followers === undefined ? '' : `${count(a.followers)} ${a.followers === 1 ? 'follower' : 'followers'}`)), m.canFollow ? follow : null);
   card.addEventListener('click', () => go(a.href));
   return card;
 }
@@ -1101,24 +1465,28 @@ function commentRow(c) {
   return r;
 }
 
+function aboutCard(m) {
+  if (!m.description && !m.tags.length) return null;
+  const about = el('section', `t-card t-about${m.description ? '' : ' only-tags'}`);
+  if (m.description) about.appendChild(el('p', 't-desc', m.description));
+  if (m.tags.length) {
+    const tags = el('div', 't-tags');
+    for (const t of m.tags) {
+      const b = el('button', 't-tag', el('i', '', '#'), t);
+      b.title = `More tracks tagged ${t}`;
+      b.type = 'button';
+      b.addEventListener('click', () => go(`/tags/${encodeURIComponent(t.toLowerCase().replace(/\s+/g, '-'))}`));
+      tags.appendChild(b);
+    }
+    about.appendChild(tags);
+  }
+  return about;
+}
+
 function renderTrack(m) {
   const left = el('div', 't-main');
-  if (m.description || m.tags.length) {
-    const about = el('section', `t-card t-about${m.description ? '' : ' only-tags'}`);
-    if (m.description) about.appendChild(el('p', 't-desc', m.description));
-    if (m.tags.length) {
-      const tags = el('div', 't-tags');
-      for (const t of m.tags) {
-        const b = el('button', 't-tag', el('i', '', '#'), t);
-        b.title = `More tracks tagged ${t}`;
-        b.type = 'button';
-        b.addEventListener('click', () => go(`/tags/${encodeURIComponent(t.toLowerCase().replace(/\s+/g, '-'))}`));
-        tags.appendChild(b);
-      }
-      about.appendChild(tags);
-    }
-    left.appendChild(about);
-  }
+  const about = aboutCard(m);
+  if (about) left.appendChild(about);
   const title = m.commentCount ? `${m.commentCount.toLocaleString()} ${m.commentCount === 1 ? 'comment' : 'comments'}` : 'Comments';
   const list = el('div', 't-comments');
   m.comments.forEach((c) => list.appendChild(keep(`cm|${JSON.stringify(c)}`, () => commentRow(c))));
@@ -1301,8 +1669,180 @@ function renderProfile(m) {
   return out;
 }
 
+const isNow = (url) => {
+  const s = api.state();
+  return !!url && !!s?.url && noSecret(s.url) === url;
+};
+function setItem(t) {
+  const same = (li) => noSecret(pathOf(li?.querySelector('.trackItem__trackTitle')?.getAttribute('href'))) === noSecret(t.href);
+  const items = [...document.querySelectorAll('.trackList__item')];
+  return same(items[t.i]) ? items[t.i] : items.find(same) || null;
+}
+let setStarting = null;
+function playSetTrack(t) {
+  if (isNow(t.url)) return api.cmd('toggle');
+  const hit = () => setItem(t)?.querySelector('.sc-button-play');
+  const b = hit();
+  if (b) return b.click();
+  const page = location.href;
+  setStarting = { url: t.url, until: Date.now() + 8000 };
+  paintSet();
+  const wait = setInterval(() => {
+    const gone = location.href !== page;
+    const btn = !gone && hit();
+    if (btn || gone || Date.now() > setStarting.until) {
+      clearInterval(wait);
+      setStarting = null;
+      btn?.click();
+      if (!gone) syncScroll();
+      setTimeout(paintSet, 300);
+    } else {
+      scrollTo(0, scMax());
+      dispatchEvent(new Event('scroll'));
+    }
+  }, 250);
+}
+function playSet(m) {
+  if (m.tracks.some((t) => isNow(t.url))) return api.cmd('toggle');
+  const b = setBtn('play');
+  if (b) b.click();
+  else if (m.tracks[0] && !m.tracks[0].loading) playSetTrack(m.tracks[0]);
+}
+const pressSet = (kind) => () => {
+  setBtn(kind)?.click();
+  setTimeout(update, 250);
+};
+const EDIT = 'M3 17.2V21h3.8l11-11-3.8-3.8zM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.8 3.8z';
+const LINK = 'M10.6 13.4a1 1 0 0 1 0-1.4l3.5-3.5a1 1 0 1 1 1.4 1.4L12 13.4a1 1 0 0 1-1.4 0M8.5 20a4.5 4.5 0 0 1-3.2-7.7l2.1-2.1 1.4 1.4-2.1 2.1a2.5 2.5 0 0 0 3.5 3.5l2.1-2.1 1.4 1.4-2.1 2.1A4.5 4.5 0 0 1 8.5 20m8-5.8-1.4-1.4 2.1-2.1a2.5 2.5 0 0 0-3.5-3.5l-2.1 2.1-1.4-1.4 2.1-2.1a4.5 4.5 0 0 1 6.4 6.4z';
+const LOCK = 'M17 9V7A5 5 0 0 0 7 7v2a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2M9 7a3 3 0 0 1 6 0v2H9z';
+
+function setHero(m) {
+  const hero = el('header', 't-hero s-hero');
+  if (m.art) hero.style.setProperty('--art', `url("${m.art.replace(/["\\]/g, '')}")`);
+  const art = artBox({ art: m.art, title: m.title }, 't-art');
+  const play = el('button', 'hero-play s-play', icon(PLAY), el('span', '', 'Play'));
+  play.type = 'button';
+  play.disabled = !m.tracks.length;
+  play.addEventListener('click', () => {
+    playSet(m);
+    setTimeout(paintSet, 300);
+  });
+  const artist = el('a', 't-artist', m.artist.name);
+  if (m.artist.verified) artist.appendChild(icon(VERIFIED));
+  artist.addEventListener('click', () => go(m.artist.href));
+  const meta = [m.count === undefined ? '' : `${m.count.toLocaleString()} ${m.count === 1 ? 'track' : 'tracks'}`, clock(m.dur), dateOf(m.date)].filter(Boolean).join(' · ');
+  const eyebrow = el('span', 'hero-eyebrow', m.label);
+  if (m.private) eyebrow.append(el('span', 's-private', icon(LOCK), 'Private'));
+  const escape = el('button', 'sc-toggle', 'SoundCloud’s version');
+  escape.type = 'button';
+  escape.title = 'Show SoundCloud’s own page instead';
+  escape.addEventListener('click', () => {
+    scOwnFor = location.href;
+    update();
+  });
+  const actions = el(
+    'div',
+    't-actions',
+    play,
+    m.canLike ? actBtn(m.liked ? 'heart' : 'heartLine', m.liked ? 'Liked' : 'Like', m.liked, pressSet('like')) : null,
+    m.canRepost ? actBtn('repeat', m.reposted ? 'Reposted' : 'Repost', m.reposted, pressSet('repost')) : null,
+    m.canQueue ? actBtn('queue', 'Next up', false, pressSet('queue')) : null,
+    actBtn(LINK, 'Copy link', false, () => copyLink(m)),
+    m.mine
+      ? actBtn(EDIT, 'Edit', false, () => {
+          scOwnFor = location.href;
+          update();
+          setTimeout(() => document.querySelector('.listenEngagement .sc-button-edit')?.click(), 300);
+        })
+      : null,
+    escape
+  );
+  hero.append(
+    el('div', 't-bg'),
+    el(
+      'div',
+      't-top',
+      art,
+      el('div', 't-text', eyebrow, el('h1', '', m.title), artist, meta ? el('p', 'v-sub', meta) : null, el('div', 't-stats', stat('heart', m.likes, 'likes'), stat('repeat', m.reposts, 'reposts')))
+    ),
+    actions
+  );
+  return hero;
+}
+
+function setRow(t) {
+  if (t.gone) {
+    return el('div', 'row trow s-row s-wait s-gone', el('span', 'num', String(t.i + 1)), el('div', 'cover sm s-gone-art'), el('div', 'info', el('div', 'ttl', 'Track unavailable'), el('span', 'sub', 'Removed, private or blocked where you are')), el('span'), el('span'), el('span'), el('span'));
+  }
+  if (t.loading) {
+    return el('div', 'row trow s-row s-wait', el('span', 'num', String(t.i + 1)), el('div', 'sk s-sk-art'), el('div', 'info', el('div', 'sk sk-line'), el('div', 'sk sk-line short')), el('span'), el('span'), el('span'), el('span'));
+  }
+  const r = el('div', `row trow s-row${t.blocked ? ' is-blocked' : ''}`);
+  r.dataset.url = t.url;
+  r.title = t.blocked ? 'Not available in your country' : '';
+  const art = artBox(t, 'sm');
+  const pb = el('button', 'pb sm', icon(PLAY));
+  pb.type = 'button';
+  pb.title = 'Play';
+  art.appendChild(pb);
+  const ttl = el('a', 'ttl', t.title);
+  ttl.title = 'Open track page';
+  ttl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    go(t.href);
+  });
+  r.append(
+    el('span', 'num', String(t.i + 1)),
+    art,
+    el('div', 'info', ttl, subLink(t)),
+    t.genre ? el('span', 'tag', t.genre) : el('span', 'tag empty-tag'),
+    stat('play', t.plays, 'plays'),
+    stat('heart', t.likes, 'likes'),
+    el('span', 'dur', clock(t.dur))
+  );
+  r.addEventListener('click', () => {
+    playSetTrack(t);
+    setTimeout(paintSet, 300);
+  });
+  return r;
+}
+
+function renderSet(m) {
+  const list = el('div', 'rows s-list', listHead(true));
+  m.tracks.forEach((t) => list.appendChild(keep(`s|${t.i}|${JSON.stringify(t)}`, () => setRow(t))));
+  if (!m.tracks.length) list.appendChild(el('p', 'v-sub no-match', m.mine ? 'Nothing here yet. Add songs from any track page.' : 'Nothing here yet.'));
+  const side = el('aside', 't-side', artistCard(m));
+  const about = aboutCard(m);
+  if (about) side.appendChild(about);
+  return [setHero(m), el('div', 't-body', el('div', 't-main', list), side)];
+}
+
+function paintSet() {
+  const m = lastModel;
+  if (!m || m.kind !== 'set' || view.hidden) return;
+  const s = api.state();
+  const now = s?.url ? noSecret(s.url) : '';
+  let here = false;
+  for (const r of view.querySelectorAll('.s-row[data-url]')) {
+    const on = !!now && r.dataset.url === now;
+    here ||= on;
+    r.classList.toggle('is-playing', on);
+    r.classList.toggle('is-loading', !on && setStarting?.url === r.dataset.url);
+    const p = r.querySelector('.pb svg path');
+    const d = on && s.playing ? PAUSE : PLAY;
+    if (p && p.getAttribute('d') !== d) p.setAttribute('d', d);
+  }
+  const play = view.querySelector('.s-play');
+  if (play) {
+    const on = here && s.playing;
+    play.querySelector('svg path').setAttribute('d', on ? PAUSE : PLAY);
+    play.querySelector('span').textContent = on ? 'Pause' : here ? 'Resume' : 'Play';
+  }
+}
+
 const RENDER = {
   track: renderTrack,
+  set: renderSet,
   profile: renderProfile,
   home(m) {
     return [header(greeting(), 'Fresh picks from SoundCloud, for you.'), ...m.sections.map(shelf)];
@@ -1456,6 +1996,7 @@ function update() {
   lastModel = model;
   paintPlaying();
   paintTrack();
+  paintSet();
   if (json.includes('"art":""')) warmImages(key);
 }
 setInterval(update, 400);

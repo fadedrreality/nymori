@@ -1,4 +1,4 @@
-const { app, BaseWindow, BrowserWindow, WebContentsView, ipcMain, shell, nativeTheme, dialog, screen } = require('electron');
+const { app, BaseWindow, BrowserWindow, WebContentsView, ipcMain, shell, nativeTheme, dialog, screen, clipboard } = require('electron');
 const path = require('path');
 if (!app.commandLine.hasSwitch('user-data-dir')) {
   const fs = require('fs');
@@ -204,6 +204,12 @@ async function applyLayout() {
 
 ipcMain.on('shell:getLayout', (e) => {
   e.returnValue = usesShell() ? currentLayout() : 'classic';
+});
+
+ipcMain.on('shell:copyLink', (e, url) => {
+  const ok = e.sender === sc?.webContents && typeof url === 'string' && url.length < 2000 && /^https:\/\/(soundcloud\.com|on\.soundcloud\.com)\//.test(url);
+  if (ok) clipboard.writeText(url);
+  e.returnValue = ok;
 });
 
 const readShell = (f) => require('fs').readFileSync(path.join(SHELL_DIR, f), 'utf8');
