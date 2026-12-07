@@ -1,9 +1,3 @@
-// ---------------------------------------------------------------- profiles and friends
-// The Friends view: your nymori profile, friends and what they're listening to, other people's
-// profiles and the profile editor. Plus the ★ in the full-screen player, which adds the song to
-// your profile's favorites. Runs inside the shell (same scope as shell.js: el, icon, btn, app,
-// api, state, full, socialHooks, markActive). Everything goes through nymori's server with the
-// nymori account (Discord sign-in), via api.social → the main process (src/social.js).
 (() => {
 const S = api.social;
 if (!S) return;
@@ -30,14 +24,12 @@ if (viewEl) viewEl.after(sv);
 else app.prepend(sv);
 
 let account = S.account();
-let me = null; // my profile (with settings and favorites), once loaded
-let friendsData = null; // { friends, incoming, outgoing }
+let me = null;
+let friendsData = null;
 let route = { page: 'home' };
 const stack = [];
 let openedAt = '';
 let renderSeq = 0;
-
-// ---- small helpers
 
 const txt = (tag, cls, s) => el(tag, cls, s == null ? '' : String(s));
 function button(cls, label, onClick, iconName) {
@@ -46,7 +38,6 @@ function button(cls, label, onClick, iconName) {
   if (onClick) b.addEventListener('click', onClick);
   return b;
 }
-// Pictures come from SoundCloud, Discord, or nymori's server (uploaded banners).
 const safeImg = (u) =>
   /^https:\/\/(i\d*\.sndcdn\.com|cdn\.discordapp\.com)\//.test(u || '') ||
   /^(https:\/\/[\w.-]+\.workers\.dev|http:\/\/(127\.0\.0\.1|localhost):\d+)\/banners\/\d{5,25}\/\d{1,15}$/.test(u || '')
@@ -58,7 +49,7 @@ function img(src, cls) {
   i.alt = '';
   i.loading = 'lazy';
   i.referrerPolicy = 'no-referrer';
-  i.addEventListener('error', () => (i.style.visibility = 'hidden')); // the placeholder shows instead
+  i.addEventListener('error', () => (i.style.visibility = 'hidden'));
   if (s) i.src = s;
   else i.style.visibility = 'hidden';
   return i;
@@ -77,8 +68,6 @@ function bannerStyle(node, p) {
     : BANNERS[p.banner] || BANNERS.aurora;
 }
 
-// A picture picked for the banner, cropped to the banner's 3:1 shape and shrunk to 1500×500,
-// as base64 WebP (smaller each try until it's under the server's limit).
 async function bannerFile(file) {
   const bmp = await createImageBitmap(file).catch(() => null);
   if (!bmp) throw new Error('That picture couldn’t be opened');
@@ -122,8 +111,6 @@ function toast(msg) {
   toastTimer = setTimeout(() => toastEl.classList.remove('on'), 2600);
 }
 
-// Play a SoundCloud track: go to its page and press its play button (SoundCloud does the rest).
-// `stay`: leave the Friends view open (SoundCloud's page changes underneath it).
 function playUrl(url, { stay = false } = {}) {
   const t = trackOf({ url, title: '-' });
   if (!t) return;
@@ -133,8 +120,6 @@ function playUrl(url, { stay = false } = {}) {
     if (!state.playing) api.cmd('toggle');
     return;
   }
-  // The page we're leaving may have a play button of its own until SoundCloud swaps pages: only
-  // press one that appeared after navigating, and press again if playback didn't start.
   const HERO = '.fullHero .sc-button-play, .listenHero .sc-button-play, .fullListenHero .sc-button-play, .soundTitle__playButtonHero .sc-button-play';
   const old = new Set(location.pathname === path ? [] : document.querySelectorAll(HERO));
   api.navigate(path);
@@ -145,8 +130,6 @@ function playUrl(url, { stay = false } = {}) {
     const done = state?.playing && trackOf(state)?.url === t.url;
     if (done || Date.now() > until || tries > 2) return clearInterval(timer);
     if (location.pathname !== path || Date.now() - pressedAt < 1500) return;
-    // SoundCloud's older track page, or (signed in) its newer one, whose button has no label
-    // (views.js finds that one).
     const b =
       [...document.querySelectorAll(HERO)].find((x) => !old.has(x) && x.getBoundingClientRect().width) ||
       socialHooks.playButton?.() ||
@@ -166,8 +149,6 @@ function openTrack(url) {
   closeSocial();
   api.navigate(new URL(t.url).pathname);
 }
-
-// ---- opening and closing
 
 function openSocial(r = { page: 'home' }) {
   api.closePage();
@@ -198,11 +179,10 @@ function back() {
   render();
 }
 socialHooks.open = openSocial;
-socialHooks.playUrl = (url) => playUrl(url); // search suggestions' play buttons (shell.js)
+socialHooks.playUrl = (url) => playUrl(url);
 socialHooks.close = closeSocial;
 socialHooks.isOpen = () => !sv.hidden;
 
-// Following a SoundCloud link (or Back/Forward) leaves the view; so does opening an extension page.
 setInterval(() => {
   if (!sv.hidden && location.href !== openedAt) closeSocial();
 }, 400);
@@ -213,8 +193,6 @@ window.addEventListener('keydown', (e) => {
     else closeSocial();
   }
 });
-
-// ---- data
 
 async function loadMe() {
   if (!account?.signedIn) return (me = null);
@@ -247,7 +225,6 @@ function refresh() {
   });
   return refreshing;
 }
-// Friends' "listening now": every 30 s while the view is open, every 2 min otherwise (for the badge).
 let lastPoll = 0;
 setInterval(() => {
   if (!account?.signedIn || document.hidden) return;
@@ -274,8 +251,6 @@ function setAccount(a) {
 }
 api.on('account', setAccount);
 S.call('account').then(setAccount, () => {});
-
-// ---- the ★ in the full-screen player
 
 const favBtn = btn('fav', 'starLine', 'Add to your profile', toggleFavorite);
 full.querySelector('.frow')?.append(favBtn);
@@ -321,8 +296,6 @@ async function toggleFavorite() {
     favBusy = false;
   }
 }
-
-// ---- pieces
 
 function avatar(u, cls = '') {
   const a = img(u.avatar, `sav ${cls}`);
@@ -388,14 +361,10 @@ function relationButtons(u, onChange) {
   return box;
 }
 
-// ---- listening along
-// Follow a friend's music: every few seconds, ask the server what they're playing and where, then
-// play the same track at the same point (on your own SoundCloud), pausing and jumping with them.
-// Playing something else yourself, pausing, or pressing Leave ends it.
 const ALONG_EVERY = 2000;
-const ALONG_DRIFT = 2.5; // seconds apart before jumping to their point
+const ALONG_DRIFT = 2.5;
 const along = { host: null, timer: 0, busy: false, starting: '', startedAt: 0, synced: '', wasPlaying: false, toggledAt: 0, fails: 0, count: 0 };
-let hostCount = 0; // friends listening along with you
+let hostCount = 0;
 
 const alongPill = el('div', 'along');
 alongPill.hidden = true;
@@ -448,13 +417,11 @@ async function alongTick() {
     paintAlong();
     const t = trackOf(r.track);
     if (!t) return;
-    // Where they are now (their last report, plus the time since if they're playing).
     const theirs = (r.position || 0) + (r.playing ? (r.now - r.at) / 1000 : 0);
     const mine = state && trackOf(state)?.url;
     if (mine !== t.url) {
-      // You played something else while they stayed on their track: you left.
       if (along.synced === t.url && mine && !along.starting) return stopAlong('You played something else, so you stopped listening along');
-      if (along.starting === t.url && Date.now() - along.startedAt < 12000) return; // still starting
+      if (along.starting === t.url && Date.now() - along.startedAt < 12000) return;
       along.starting = t.url;
       along.startedAt = Date.now();
       playUrl(t.url, { stay: true });
@@ -463,7 +430,6 @@ async function alongTick() {
     const started = along.starting === t.url;
     along.starting = '';
     along.synced = t.url;
-    // You paused while they kept playing: you left.
     if (!started && r.playing && along.wasPlaying && !state.playing && Date.now() - along.toggledAt > 3000) {
       return stopAlong('You paused, so you stopped listening along');
     }
@@ -538,8 +504,6 @@ function section(title, ...kids) {
   return el('section', 'shelf', el('div', 'shelf-head', txt('h2', '', title)), ...kids);
 }
 
-// ---- pages
-
 function signedOutPage() {
   const box = el('div', 'shero');
   box.append(el('div', 'shero-icon', icon('friends')), txt('h1', '', 'Profiles and friends'));
@@ -562,7 +526,6 @@ function homePage() {
   const page = el('div', 'v-page s-home');
   page.append(el('div', 'v-head', el('div', 'v-titles', txt('h1', '', 'Friends'), txt('p', 'v-sub', 'See what your friends are listening to.'))));
 
-  // my card
   const u = me || account.user;
   const strip = el('div', 'smine-banner');
   bannerStyle(strip, me || {});
@@ -576,7 +539,6 @@ function homePage() {
   accentOn(mine, me?.accent);
   page.append(mine);
 
-  // search
   const input = el('input', 'sinput');
   input.type = 'search';
   input.placeholder = 'Find people by their Discord name';
@@ -655,7 +617,6 @@ async function profilePage(id) {
   const banner = el('div', 'pbanner');
   bannerStyle(banner, p);
   const actions = self ? el('div', 'sacts', button('primary', 'Edit profile', () => go({ page: 'edit' }))) : relationButtons(p, () => render({ quiet: true }));
-  // Their linked SoundCloud account (proven, see the editor).
   const scPath = /^https:\/\/soundcloud\.com\/[\w-]+$/.test(p.soundcloud || '') ? new URL(p.soundcloud).pathname : '';
   if (scPath) {
     actions.prepend(button('', 'SoundCloud', () => {
@@ -743,8 +704,6 @@ function switchRow(label, hint, on) {
   return { row, input };
 }
 
-// Linking your SoundCloud account: a code goes in your SoundCloud bio, nymori's server checks it
-// on your public page, and then the code can come out again. Saved right away, not with "Save".
 function scLinkBox() {
   const box = el('div', 'sclink', txt('p', 'smu', 'Loading…'));
   const fail = (e) => toast(e.message || 'Something went wrong');
@@ -804,7 +763,6 @@ async function editPage() {
   };
   page.append(el('div', 'v-head', el('div', 'v-titles', txt('h1', '', 'Edit profile'))), banner, preview);
 
-  // bio
   const bio = el('textarea', 'sbio');
   bio.maxLength = 300;
   bio.rows = 3;
@@ -816,7 +774,6 @@ async function editPage() {
   counted();
   page.append(section('Bio', bio, count));
 
-  // banner
   const swatches = el('div', 'sswatches');
   const drawSwatches = () => {
     swatches.replaceChildren();
@@ -862,7 +819,6 @@ async function editPage() {
     swatches.append(uploadBtn);
     removePic.hidden = !safeImg(s.bannerImage);
   };
-  // Your own picture: uploaded right away, then picked like the others.
   const picker = el('input');
   picker.type = 'file';
   picker.accept = 'image/png,image/jpeg,image/webp,image/gif';
@@ -898,7 +854,6 @@ async function editPage() {
   drawSwatches();
   page.append(section('Banner', swatches, picker, txt('p', 'smu', 'Pick a color, a favorite song’s artwork, or upload your own picture.'), removePic));
 
-  // accent
   const dots = el('div', 'sdots');
   const drawDots = () => {
     dots.replaceChildren(
@@ -920,7 +875,6 @@ async function editPage() {
   drawDots();
   page.append(section('Accent color', dots));
 
-  // favorites
   const favList = el('div', 'slist');
   const addNow = button('', 'Add the song that’s playing', () => {
     const t = trackOf(state);
@@ -959,7 +913,6 @@ async function editPage() {
 
   page.append(section('SoundCloud account', scLinkBox()));
 
-  // privacy
   const priv = switchRow('Private profile', 'Only friends see your bio, favorites and stats. Anyone can still find you and send a request.', s.private);
   const share = switchRow('Share what I’m listening to', 'Friends see the song you’re playing right now.', s.shareActivity);
   const stats = switchRow('Show monthly stats', 'Your top tracks and artists this month, on your profile.', s.showStats);
@@ -990,12 +943,9 @@ async function editPage() {
   return page;
 }
 
-// ---- drawing
-
 async function render({ quiet = false } = {}) {
   if (sv.hidden) return;
   const seq = ++renderSeq;
-  // The editor keeps what you typed: don't redraw it on background refreshes.
   if (quiet && route.page === 'edit') return;
   const top = el('div', 'stop');
   if (stack.length) top.append(button('link', 'Back', back, 'back'));
@@ -1011,7 +961,6 @@ async function render({ quiet = false } = {}) {
     pageEl = el('div', 'shero', txt('h1', '', 'Couldn’t load this'), txt('p', 'serr', e.message || String(e)), button('', 'Try again', () => render()));
   }
   if (seq !== renderSeq || sv.hidden) return;
-  // A background refresh must not steal focus or scroll from the search box.
   const keep = quiet && route.page === 'home' ? sv.querySelector('.ssearch input') : null;
   if (keep) {
     const fresh = pageEl.querySelector('.ssearch');

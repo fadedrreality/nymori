@@ -72,7 +72,6 @@
   .status[data-s=discord-not-running] i, .status[data-s=no-client-id] i { background: #ed4245; }
   ol { padding-left: 20px; color: var(--cw-muted); } ol li { margin-bottom: 4px; }
 
-  /* marketplace */
   .lh { margin: 4px 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--cw-muted); }
   .layouts { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 10px; margin-bottom: 22px; }
   .lay { border: 1px solid var(--cw-border); background: var(--cw-surface); border-radius: 10px; padding: 8px; cursor: pointer; text-align: left; color: var(--cw-text); }
@@ -104,7 +103,6 @@
   .empty { color: var(--cw-muted); grid-column: 1 / -1; padding: 20px 0; line-height: 1.6; }
   .mk .pv .emo { position: absolute; right: 12px; top: 10px; font-size: 30px; filter: drop-shadow(0 2px 6px rgba(0,0,0,.4)); }
   [hidden] { display: none !important; }
-  /* equalizer */
   .eqbox { border: 1px solid var(--cw-border); background: var(--cw-surface); border-radius: var(--cw-radius); padding: 16px 16px 12px; margin-bottom: 14px; transition: opacity .2s; }
   .eqbox.off { opacity: .45; }
   .eqcurve { grid-column: 3 / -1; grid-row: 1; width: 100%; height: 110px; display: block; margin-bottom: 6px; }
@@ -127,7 +125,6 @@
   }
   .eqband.pre input[type=range]::-webkit-slider-thumb { background: var(--cw-text); }
   .eqsep { grid-row: 2; align-self: stretch; border-left: 1px solid var(--cw-border); margin: 0 4px 22px; }
-  /* shortcuts */
   .dim { opacity: .45; pointer-events: none; }
   .scgroup { border: 1px solid var(--cw-border); background: var(--cw-surface); border-radius: var(--cw-radius); margin-bottom: 18px; overflow: hidden; }
   .scrow { display: flex; align-items: center; gap: 10px; padding: 6px 10px 6px 16px; border-top: 1px solid var(--cw-border); }
@@ -155,7 +152,6 @@
   .warn { border: 1px solid #b45309; background: rgba(180,83,9,.12); color: var(--cw-text); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; line-height: 1.5; }
   .segs { display: flex; gap: 10px; flex-wrap: wrap; }
 
-  /* account */
   .acct { display: flex; align-items: center; gap: 16px; padding: 18px; border: 1px solid var(--cw-border); background: var(--cw-surface); border-radius: var(--cw-radius); margin-bottom: 14px; }
   .acct img { width: 56px; height: 56px; border-radius: 50%; background: var(--cw-surface-2); }
   .acct .grow { flex: 1; min-width: 0; }
@@ -412,8 +408,6 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let settings = {};
 
-  // tabs
-  // Each nav item opens a group of pages, shown one under the other.
   const GROUPS = {
     general: ['general', 'prefs', 'about'],
     look: ['themes'],
@@ -438,7 +432,6 @@
   }
   showTab('general');
 
-  // Audio output: the devices SoundCloud's page can play to. Listed only when this page opens.
   async function renderAudio() {
     const box = $('audioList');
     const current = settings?.audio?.output || null;
@@ -477,7 +470,6 @@
   $('signout').onclick = () => cw.invoke('auth:signOut');
   $('devportal').onclick = (e) => { e.preventDefault(); cw.send('open-external', 'https://discord.com/developers/applications'); };
 
-  // themes
   async function renderThemes() {
     const themes = await cw.invoke('themes:list');
     $('themeGrid').innerHTML = themes.map((t) => `
@@ -494,7 +486,6 @@
     });
   }
 
-  // layouts: little wireframes of each arrangement (boxes as % of the preview)
   const LAYOUTS = [
     { id: 'auto', name: 'Theme default', desc: 'Whatever the theme picks', boxes: [] },
     { id: 'classic', name: 'Classic', desc: "SoundCloud's own UI", boxes: [[0, 0, 100, 14], [0, 14, 100, 10, 1], [10, 30, 80, 50], [0, 86, 100, 14]] },
@@ -534,7 +525,6 @@
     }
   }
 
-  // extensions
   const cleanErr = (e) => String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
   async function renderExtensions() {
     const exts = await cw.invoke('extensions:list');
@@ -604,7 +594,6 @@
     }
   }
 
-  // marketplace (community data comes from the internet, so everything is built with DOM APIs)
   let mkSource = 'gallery';
   let mkKind = 'themes';
   const mk = (tag, cls, text) => {
@@ -735,8 +724,6 @@
     return card;
   }
 
-  // Before installing a community extension: who made it, what it can do, and its code.
-  // Resolves to true when you choose to install. Unverified publishers need an extra tick.
   function confirmInstall(t) {
     return new Promise((resolve) => {
       const dlg = mk('dialog', 'code-view install-dlg');
@@ -790,7 +777,6 @@
     });
   }
 
-  // A small text-question dialog (Electron has no prompt()). Resolves to the text, or null.
   function ask(question, okText = 'OK') {
     return new Promise((resolve) => {
       const dlg = mk('dialog', 'code-view');
@@ -890,7 +876,6 @@
     }
   };
 
-  // nymori account
   let account = {};
   const ago = (t) => {
     const m = Math.round((Date.now() - t) / 60000);
@@ -1064,7 +1049,6 @@
   cw.on('account:state', renderAccount);
   cw.on('settings:changed', (s) => { settings = s; renderThemes(); renderLayouts(); renderExtensions(); renderDiscord(); });
 
-  // discord
   const STATUS_TEXT = {
     disabled: 'Disabled', 'no-client-id': 'Add your Discord Application ID below',
     connecting: 'Connecting to Discord…', connected: 'Connected to Discord',
@@ -1108,7 +1092,6 @@
   })();
 </script>
 <script>
-// ---------------------------------------------------------------- equalizer
 (() => {
   const FREQS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
   const LABELS = ['32', '64', '125', '250', '500', '1k', '2k', '4k', '8k', '16k'];
@@ -1131,17 +1114,14 @@
   const sliders = [];
   let preSlider;
 
-  // ---- curve: the real response of the same filters the player uses
   const off = new OfflineAudioContext(1, 1, 44100);
   const filters = FREQS.map((f) => {
     const b = off.createBiquadFilter();
-    b.type = 'peaking'; // same filters as the player (src/shell/eq.js)
+    b.type = 'peaking';
     b.frequency.value = f;
     b.Q.value = 1.4;
     return b;
   });
-  // The x axis spans 10 octaves (32 Hz – 16 kHz plus half an octave each side), so each band's
-  // frequency sits right above its slider.
   const N = 200;
   const LO = 32 / Math.SQRT2;
   const freqs = new Float32Array(N).map((_, i) => LO * Math.pow(2, (10 * i) / (N - 1)));
@@ -1161,7 +1141,6 @@
       `<path class="fill" d="M0,${y(0)} L${pts.join(' L')} L1000,${y(0)} Z"/><path class="line" d="M${pts.join(' L')}"/>`;
   }
 
-  // ---- saving: live while dragging, at most once per frame
   let queued = false;
   function save() {
     if (queued) return;
@@ -1233,7 +1212,7 @@
       c.onclick = () => {
         eq.preset = id;
         eq.bands = [...bands];
-        if (!eq.enabled && id !== 'flat') eq.enabled = true; // picking a preset turns it on
+        if (!eq.enabled && id !== 'flat') eq.enabled = true;
         render();
         save();
       };
@@ -1279,11 +1258,10 @@
   };
   build();
   cw.invoke('settings:get').then(load);
-  cw.on('settings:changed', load); // e.g. after restoring a backup
+  cw.on('settings:changed', load);
 })();
 </script>
 <script>
-// ---------------------------------------------------------------- general
 (() => {
   const $ = (id) => document.getElementById(id);
   let info = null;
@@ -1328,7 +1306,6 @@
   $('genLogin').onchange = () => cw.invoke('settings:set', 'openAtLogin', $('genLogin').checked);
   $('genNotify').onchange = () => cw.invoke('settings:set', 'notifications.nowPlaying', $('genNotify').checked);
 
-  // ---- Preferences
   const START = [['home', 'Home'], ['feed', 'Feed'], ['library', 'Library'], ['likes', 'Liked songs'], ['sets', 'Playlists'], ['albums', 'Albums'], ['last', 'Where you left off']];
   async function renderPrefs() {
     const s = await cw.invoke('settings:get');
@@ -1345,7 +1322,6 @@
   $('prResume').onchange = () => cw.invoke('settings:set', 'playback.resume', $('prResume').checked);
   renderPrefs();
 
-  // ---- Performance
   let gpuNow = true;
   async function renderPerf() {
     const s = await cw.invoke('settings:get');
@@ -1395,7 +1371,6 @@
   };
   $('pfRestart').onclick = () => cw.send('app:restart');
 
-  // ---- Overlay
   const OV_PARTS = [['cover', 'Cover'], ['title', 'Song and artist'], ['progress', 'Progress bar'], ['controls', 'Buttons'], ['lyric', 'Lyrics line']];
   let ov = null;
   const ovSet = (patch) => cw.invoke('overlay:set', patch).then(renderOverlay);
@@ -1433,13 +1408,12 @@
   $('genShowData').onclick = () => cw.send('app:showData');
   $('genUninstall').onclick = () => cw.invoke('app:uninstall');
   cw.on('update:state', renderUpdate);
-  setInterval(() => info && renderUpdate(info.update), 60000); // keep "checked x min ago" fresh
+  setInterval(() => info && renderUpdate(info.update), 60000);
   cw.on('update:state', (u) => info && (info.update = u));
   load();
 })();
 </script>
 <script>
-// ---------------------------------------------------------------- shortcuts
 (() => {
   const $ = (id) => document.getElementById(id);
   const KEY_LABELS = {
@@ -1451,9 +1425,9 @@
   const appOk = (c) => /^(Ctrl|Alt)\+/.test(c) || /(^|\+)F\d{1,2}$/.test(c);
 
   let data = { player: [], app: [], ext: [], overrides: {} };
-  let extNames = {}; // extension id -> its name
-  let recording = null; // the action being recorded
-  const notes = {}; // actionId -> message shown under it once
+  let extNames = {};
+  let recording = null;
+  const notes = {};
 
   const all = () => [...data.player, ...data.app, ...data.ext];
   const keysOf = (def) => (Object.hasOwn(data.overrides, def.id) ? data.overrides[def.id] : def.keys);
@@ -1523,7 +1497,6 @@
     $('scList').replaceChildren();
     group('Player', data.player);
     group('App', data.app);
-    // Extension shortcuts, one group per extension (only the ones turned on register any).
     const byExt = new Map();
     for (const d of data.ext) byExt.set(d.ext, [...(byExt.get(d.ext) || []), d]);
     for (const [ext, defs] of byExt) group(extNames[ext] || ext, defs);
@@ -1532,7 +1505,6 @@
     $('scBody').classList.toggle('dim', data.enabled === false);
   }
 
-  // Keys can only do one thing: whatever else used them loses them.
   function takeFromOthers(def, combo) {
     if (!combo) return;
     for (const other of all()) {
@@ -1561,10 +1533,9 @@
     render();
   }
 
-  // While recording, the main process sends every key press here instead of acting on it.
   cw.on('shortcuts:key', (combo) => {
     const def = all().find((d) => d.id === recording);
-    if (!def || !combo) return; // just a modifier so far
+    if (!def || !combo) return;
     if (combo === 'Escape') return startRecording(null);
     if (combo === 'Backspace' || combo === 'Delete') {
       startRecording(null);
@@ -1577,7 +1548,6 @@
     startRecording(null);
     setKeys(def, combo);
   });
-  // Clicking anywhere else, or leaving the window, cancels.
   document.addEventListener('click', () => recording && startRecording(null));
   window.addEventListener('blur', () => recording && startRecording(null));
 
@@ -1602,8 +1572,8 @@
     if (!recording) render();
   }
   load();
-  cw.on('shortcuts:list', load); // an extension was turned on or off
-  cw.on('settings:changed', load); // e.g. after restoring a backup
+  cw.on('shortcuts:list', load);
+  cw.on('settings:changed', load);
 })();
 </script>
 </body>

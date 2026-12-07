@@ -1,12 +1,5 @@
-// nymori main process.
-// Window layout: a frameless BaseWindow holding two views —
-//   bar: our own title bar (local HTML, themeable, player controls)
-//   sc:  soundcloud.com, with a preload that exposes the extension API
 const { app, BaseWindow, BrowserWindow, WebContentsView, ipcMain, shell, nativeTheme, dialog, screen } = require('electron');
 const path = require('path');
-// Versions before 0.9.0 kept their data in a folder with the app's old name: move it to
-// %APPDATA%\nymori once, so settings, themes, extensions and the SoundCloud login carry over.
-// If it can't move (another copy of the app still running), keep using it and try next time.
 if (!app.commandLine.hasSwitch('user-data-dir')) {
   const fs = require('fs');
   const dir = path.join(app.getPath('appData'), 'nymori');
@@ -38,23 +31,19 @@ const DEV = process.argv.includes('--dev');
 const APP_ICON = path.join(__dirname, '..', 'assets', 'icon-256.png');
 const SHELL_DIR = path.join(__dirname, 'shell');
 
-// `npm run dev`: lets scripts/inspect.js drive the app over the DevTools protocol (localhost only).
 if (DEV) app.commandLine.appendSwitch('remote-debugging-port', '9229');
-// Settings → Performance. Hardware acceleration can only change before the app starts.
 if (store.get('perf')?.gpu === false) app.disableHardwareAcceleration();
-// Lets our pages run a garbage collection when nymori frees memory (see trimMemory()).
 app.commandLine.appendSwitch('js-flags', '--expose-gc');
 
-// Look like a normal Chrome so sign-in providers don't reject the embedded browser.
 app.userAgentFallback = app.userAgentFallback.replace(/\s(nymori|Electron)\/\S+/gi, '');
 
 let win = null;
-let bar = null; // made when first needed (see layout())
+let bar = null;
 let sc = null;
 let settingsWin = null;
 let nowPlaying = null;
-const scCssKeys = []; // insertCSS keys for the current SoundCloud page load
-let scLoadFailed = false; // offline / error page: show our own title bar so the window stays usable
+const scCssKeys = [];
+let scLoadFailed = false;
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -68,8 +57,6 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 async function start() {
-  // Installed app: splash + update check first (an update restarts the app from here), unless
-  // automatic updates are off.
   updater.setAuto(store.get('updates')?.auto !== false);
   const splash = await updater.runLaunchCheck();
   await waitForWidevine();
@@ -90,14 +77,13 @@ async function start() {
     if (sc && !sc.webContents.isDestroyed()) sc.webContents.send('social:listeners', n);
   });
   cloud.init({ store, collect: collectBackup, apply: applyBackup }).catch(() => {});
-  nativeTheme.themeSource = content.getTheme(store.get('theme'))?.scheme || 'dark'; // dark before first paint
+  nativeTheme.themeSource = content.getTheme(store.get('theme'))?.scheme || 'dark';
   createMainWindow({ hidden: !!splash });
   overlay.init({
     lyricsWanted: (on) => sc && !sc.webContents.isDestroyed() && sc.webContents.send('overlay:lyrics', on),
     changed: (s) => broadcastUi('overlay:settings', s),
   });
   if (splash) {
-    // Swap the splash for the main window once SoundCloud has painted (or after 8s regardless).
     const reveal = () => {
       if (win && !win.isVisible()) win.show();
       if (!splash.isDestroyed()) splash.close();
@@ -114,9 +100,6 @@ function broadcastUpdate(s) {
   if (sc && !sc.webContents.isDestroyed()) sc.webContents.send('update:state', s);
 }
 
-// Some SoundCloud tracks (mostly major labels) are DRM-protected with Widevine.
-// The castlabs Electron build ships Widevine as a component that downloads on first run;
-// stock Electron has no `components` export and can't play those tracks.
 async function waitForWidevine() {
   const { components } = require('electron');
   if (!components) {
@@ -130,8 +113,6 @@ async function waitForWidevine() {
     console.error('[nymori] Widevine failed to load:', e);
   }
 }
-
-// ---------------------------------------------------------------- windows
 
 function createMainWindow({ hidden = false } = {}) {
   const ws = store.get('window');
@@ -177,8 +158,6 @@ function createMainWindow({ hidden = false } = {}) {
   });
 
   setupSoundCloudView();
-  // Before the first request: ad blocker on (so no ads slip through) and the login restored from
-  // the encrypted vault.
   const ses = sc.webContents.session;
   Promise.allSettled([
     adblock.setEnabled(ses, store.get('adblock')),
@@ -187,11 +166,6 @@ function createMainWindow({ hidden = false } = {}) {
 
   sc.webContents.on('before-input-event', handleShortcuts);
 }
-
-// ---------------------------------------------------------------- layouts
-// "classic": our title bar on top of SoundCloud's own interface.
-// "dock" / "float" / "panel": SoundCloud's header and player are hidden and nymori's own
-// shell (src/shell) draws the navigation, player and window controls inside the page.
 
 function currentLayout() {
   const chosen = store.get('layout');
@@ -207,8 +181,6 @@ function layout() {
   if (!win) return;
   const [width, height] = win.getContentSize();
   const top = usesShell() ? 0 : BAR_HEIGHT;
-  // The title bar is only for the classic layout (and when SoundCloud can't load). The others draw
-  // their own, so it isn't made until it's needed: one less page in memory (about 60 MB).
   if (top > 0 && !bar) {
     bar = new WebContentsView({
       webPreferences: { preload: path.join(__dirname, 'preload-ui.js'), contextIsolation: true, sandbox: true },
@@ -236,10 +208,6 @@ ipcMain.on('shell:getLayout', (e) => {
 
 const readShell = (f) => require('fs').readFileSync(path.join(SHELL_DIR, f), 'utf8');
 
-// The equalizer (src/shell/eq.js) runs in every layout; it hooks into SoundCloud's audio output.
-// preload-sc.js asks for it at document start (it must be in place before SoundCloud's scripts).
-// perf.js comes along: it slows SoundCloud's playback-position updates (see that file), and so does
-// volume.js: nymori's 1% volume, which has to catch every <audio> element SoundCloud makes.
 const eqCode = () =>
   `${readShell('perf.js')}
 ${readShell('volume.js')}
@@ -256,7 +224,6 @@ function pushEq() {
   sc?.webContents.executeJavaScript(`window.__cwEq && window.__cwEq.set(${JSON.stringify(store.get('eq'))})`).catch(() => {});
 }
 
-// Only well-formed equalizer settings get stored: 10 bands and a preamp, each within ±12 dB.
 function cleanEq(v) {
   if (!v || typeof v !== 'object' || !Array.isArray(v.bands) || v.bands.length !== 10) return null;
   const db = (x) => Math.round(Math.max(-12, Math.min(12, Number(x) || 0)) * 10) / 10;
@@ -270,7 +237,6 @@ function cleanEq(v) {
 
 async function injectShell() {
   const wc = sc.webContents;
-  // The page-level rules only act while <html> has the cw-shell class, so they're inert in classic.
   scCssKeys.push({ kind: 'shell', key: await wc.insertCSS(readShell('page.css')) });
   const code =
     `(function(css){
@@ -281,7 +247,6 @@ ${readShell('admin.js')}
 })(${JSON.stringify(readShell('shell.css') + readShell('views.css') + readShell('social.css') + readShell('admin.css'))});
 ` +
     '//# sourceURL=nymori-shell://shell.js';
-  // Not awaited: executeJavaScript can wait for the whole page to finish loading.
   wc.executeJavaScript(code).catch((e) => console.error('[shell]', e));
 }
 
@@ -296,19 +261,11 @@ function saveWindowState() {
 function setupSoundCloudView() {
   const wc = sc.webContents;
 
-  // Pages get only what a music player needs: no camera, microphone, location, USB and the like.
-  // Settings → General → "Now playing notifications" decides about notifications.
   const notificationsOn = () => store.get('notifications')?.nowPlaying !== false;
   const allowed = (permission) => (permission === 'notifications' ? notificationsOn() : PERMISSIONS.has(permission));
-  // A "media" check only lets it list audio outputs by name; actually using a microphone or camera
-  // is a request, and that's refused.
   wc.session.setPermissionCheckHandler((_wc, permission) => permission === 'media' || allowed(permission));
   wc.session.setPermissionRequestHandler((_wc, permission, done) => done(allowed(permission)));
 
-  // The view only ever shows SoundCloud. Anything else opens in the browser instead, so another
-  // site never gets the page's nymori features (friends, profile, extensions).
-  // SoundCloud's company and "for artists" pages are a separate website on the same address: they
-  // have their own header (it ends up under nymori's) and no player, so they open in the browser too.
   const COMPANY_PAGES = /^\/(company|getstarted|for-artists|jobs|press)(\/|$)/i;
   const companyPage = (url) => {
     try {
@@ -323,7 +280,6 @@ function setupSoundCloudView() {
     if (/^https?:\/\//.test(e.url)) shell.openExternal(e.url);
   };
   wc.on('will-navigate', keepOnSoundCloud);
-  // Settings → Preferences → Start page "Where you left off": remember the page (not sign-in pages).
   const rememberPage = (url) => {
     try {
       const u = new URL(url);
@@ -337,7 +293,7 @@ function setupSoundCloudView() {
   wc.on('will-redirect', keepOnSoundCloud);
 
   wc.on('did-fail-load', (_e, code, _desc, _url, isMainFrame) => {
-    if (!isMainFrame || code === -3) return; // -3 = aborted (normal during navigation)
+    if (!isMainFrame || code === -3) return;
     scLoadFailed = true;
     layout();
   });
@@ -349,7 +305,7 @@ function setupSoundCloudView() {
 
   wc.on('dom-ready', async () => {
     scCssKeys.length = 0;
-    extPages = []; // the page reloaded, so extensions register their pages again
+    extPages = [];
     activePage = null;
     broadcastUi('pages', extPages, activePage);
     await applyThemeToSoundCloud();
@@ -362,19 +318,16 @@ function setupSoundCloudView() {
 
   wc.on('page-title-updated', () => updateWindowTitle());
 
-  // Track pages load in a same-site iframe (soundcloud.com/n/...); give it the theme too.
   wc.on('did-frame-finish-load', (_e, isMainFrame, processId, routingId) => {
     if (isMainFrame) return;
     const { webFrameMain } = require('electron');
     const frame = webFrameMain.fromId(processId, routingId);
     if (!frame || !/^https:\/\/soundcloud\.com\/n\//.test(frame.url)) return;
     themeFrame(frame);
-    // It redraws its player on every screen refresh while music plays; perf.js slows that down.
     frame.executeJavaScript(`${readShell('perf.js')}\n//# sourceURL=nymori-shell://perf.js`).catch(() => {});
   });
 
   if (DEV) {
-    // `npm run dev`: print the page's warnings/errors and failed media/API requests.
     wc.on('console-message', (e) => {
       if (e.level === 'warning' || e.level === 'error') console.log(`[sc:${e.level}] ${e.message}`);
     });
@@ -385,7 +338,6 @@ function setupSoundCloudView() {
         console.log(`[net] ${d.error} ${d.method} ${d.url.slice(0, 160)}`);
       }
     );
-    // Requests that reached a server but were refused (e.g. a DRM licence denied).
     wc.session.webRequest.onCompleted({ urls: ['<all_urls>'] }, (d) => {
       if (d.statusCode >= 400) console.log(`[http ${d.statusCode}] ${d.method} ${d.url.slice(0, 160)}`);
     });
@@ -395,11 +347,6 @@ function setupSoundCloudView() {
   wc.on('did-create-window', (child) => watchAuthPopup(child));
 }
 
-// ---------------------------------------------------------------- sign-in
-// SoundCloud's own sign-in (email, Apple, Facebook) runs in a normal in-app popup.
-// Google refuses sign-in inside embedded browsers by design, so when the popup heads
-// to Google we close it and explain the options instead of showing Google's error.
-
 const GOOGLE = /(^|\.)google\.com$/;
 const AUTH_HOSTS = /(^|\.)(soundcloud\.com|apple\.com|facebook\.com)$/;
 const POPUP = {
@@ -407,7 +354,6 @@ const POPUP = {
   overrideBrowserWindowOptions: { autoHideMenuBar: true, width: 520, height: 720, backgroundColor: '#ffffff' },
 };
 
-// DRM (Widevine), fullscreen, copying links, and choosing the audio output.
 const PERMISSIONS = new Set(['mediaKeySystem', 'fullscreen', 'clipboard-sanitized-write', 'speaker-selection']);
 const isSoundCloud = (url) => /^https:\/\/([\w-]+\.)*soundcloud\.com(:\d+)?(\/|$)/i.test(String(url || ''));
 
@@ -421,7 +367,6 @@ function hostOf(url) {
 
 function popupRules(wc, isMainView) {
   return ({ url, disposition }) => {
-    // The sign-in popup opens blank and is navigated afterwards.
     if (!url || url === 'about:blank') return POPUP;
     const host = hostOf(url);
     if (!host) return { action: 'deny' };
@@ -429,9 +374,8 @@ function popupRules(wc, isMainView) {
       showSignInHelp();
       return { action: 'deny' };
     }
-    const isPopup = disposition === 'new-window'; // window.open with features, not a target=_blank link
+    const isPopup = disposition === 'new-window';
     if (AUTH_HOSTS.test(host) && (isPopup || !/^(www\.|m\.)?soundcloud\.com$/.test(host))) return POPUP;
-    // Plain soundcloud.com links opening "in a new tab": show them in the main view.
     if (isMainView && /^(www\.|m\.)?soundcloud\.com$/.test(host)) {
       wc.loadURL(url);
       return { action: 'deny' };
@@ -480,7 +424,6 @@ function showSignInHelp() {
   signinWin.on('closed', () => (signinWin = null));
 }
 
-// Open SoundCloud's own sign-in dialog inside the app.
 ipcMain.on('auth:open', () => {
   if (signinWin && !signinWin.isDestroyed()) signinWin.close();
   sc?.webContents.send('player:cmd', 'signin');
@@ -489,19 +432,15 @@ ipcMain.on('auth:open', () => {
 ipcMain.on('auth:browser', () => shell.openExternal('https://soundcloud.com/'));
 ipcMain.on('auth:help', showSignInHelp);
 
-// Pull the token out of whatever got pasted: the bare value, "oauth_token=...",
-// a whole copied DevTools row (tab-separated), quotes, URL-encoding, stray whitespace.
 function extractToken(raw) {
   let text = String(raw || '');
   try {
     text = decodeURIComponent(text);
   } catch {}
-  // Newer SoundCloud tokens are JWTs (eyJ...); older ones look like 2-123456-123456789-AbCdEf
   const jwt = /eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/.exec(text);
   if (jwt) return jwt[0];
   const legacy = /\b\d-\d+-\d+-[A-Za-z0-9]+\b/.exec(text);
   if (legacy) return legacy[0];
-  // Otherwise take the longest token-ish chunk after removing the cookie name.
   const parts = text
     .replace(/oauth_token/gi, ' ')
     .split(/[\s"'=:;,]+/)
@@ -514,7 +453,7 @@ ipcMain.handle('auth:setToken', async (_e, raw) => {
   if (!token) {
     return { ok: false, error: "Couldn't find a token in that. Copy only the Value cell of the oauth_token row." };
   }
-  await vault.setToken(token); // stored encrypted, given to SoundCloud in memory only
+  await vault.setToken(token);
   sc.webContents.loadURL(SC_HOME);
   setTimeout(() => signinWin && !signinWin.isDestroyed() && signinWin.close(), 600);
   return { ok: true };
@@ -525,7 +464,6 @@ ipcMain.handle('auth:signOut', async () => {
   sc.webContents.loadURL(SC_HOME);
 });
 
-// Centered over the main window, so Settings opens on the screen the app is on (not the primary one).
 function overMainWindow(width, height) {
   if (!win || win.isDestroyed()) return {};
   const b = win.getBounds();
@@ -540,7 +478,6 @@ function overMainWindow(width, height) {
 function openSettings() {
   if (settingsWin && !settingsWin.isDestroyed()) {
     if (settingsWin.isMinimized()) settingsWin.restore();
-    // Left on another screen: bring it over to the app.
     if (win && screen.getDisplayMatching(settingsWin.getBounds()).id !== screen.getDisplayMatching(win.getBounds()).id) {
       const [w, h] = settingsWin.getSize();
       settingsWin.setBounds(overMainWindow(w, h));
@@ -566,8 +503,6 @@ function openSettings() {
   settingsWin.once('ready-to-show', () => settingsWin.show());
   settingsWin.webContents.on('before-input-event', (e, input) => {
     if (!recordingShortcut) return handleShortcuts(e, input);
-    // Settings is recording a new shortcut: every key goes to it (even Ctrl+R, which the
-    // default menu would otherwise grab), and nothing else happens.
     if (input.type !== 'keyDown') return;
     e.preventDefault();
     settingsWin.webContents.send('shortcuts:key', shortcuts.comboOf(input));
@@ -578,7 +513,6 @@ function openSettings() {
   });
 }
 
-// App shortcuts (Settings → Shortcuts). Caught here, before any page sees the keys.
 const APP_ACTIONS = {
   'app.settings': () => openSettings(),
   'app.reload': () => sc?.webContents.reload(),
@@ -586,17 +520,14 @@ const APP_ACTIONS = {
   'app.forward': () => sc?.webContents.navigationHistory.goForward(),
   'app.devtools': () => sc?.webContents.openDevTools({ mode: 'detach' }),
 };
-// Electron's default menu also reloads on Ctrl+R and opens DevTools on Ctrl+Shift+I. If those
-// actions were moved to other keys or turned off, the old keys must stop doing it.
 const MENU_KEYS = { 'Ctrl+R': 1, 'Ctrl+Shift+R': 1, 'Ctrl+Shift+I': 1 };
 let recordingShortcut = false;
-let extShortcuts = []; // [{ id, title, keys, ext }] registered by extensions in SoundCloud's page
+let extShortcuts = [];
 
 function handleShortcuts(event, input) {
   if (input.type !== 'keyDown') return;
   const combo = shortcuts.comboOf(input);
   if (!combo) return;
-  // All shortcuts turned off (Settings → Shortcuts): even the default menu's Ctrl+R and Ctrl+Shift+I.
   if (store.get('shortcutsEnabled') === false) {
     if (MENU_KEYS[combo]) event.preventDefault();
     return;
@@ -608,8 +539,6 @@ function handleShortcuts(event, input) {
     APP_ACTIONS[def.id]();
     return;
   }
-  // A player or extension shortcut: normally SoundCloud's page handles it. The title bar has no
-  // text fields, so from there it's sent over; keys the default menu would grab are sent over too.
   const page = [...shortcuts.PLAYER, ...extShortcuts].find((def) => shortcuts.effective(def, overrides) === combo);
   const fromBar = bar && this === bar.webContents;
   if (page && (fromBar || MENU_KEYS[combo])) {
@@ -619,7 +548,6 @@ function handleShortcuts(event, input) {
   }
   if (MENU_KEYS[combo]) {
     event.preventDefault();
-    // Until the user changes the DevTools shortcut, Ctrl+Shift+I opens them too (as it always did).
     if (combo === 'Ctrl+Shift+I' && !Object.hasOwn(overrides, 'app.devtools')) APP_ACTIONS['app.devtools']();
   }
 }
@@ -646,15 +574,11 @@ ipcMain.on('shortcuts:recording', (e, on) => {
   if (settingsWin && e.sender === settingsWin.webContents) recordingShortcut = !!on;
 });
 
-// ---------------------------------------------------------------- themes & extensions
-
 function currentThemeCss() {
   const theme = content.getTheme(store.get('theme'));
   return theme ? theme.css : '';
 }
 
-// Same-origin SoundCloud iframes (track pages): insertCSS only reaches the main frame, so add a
-// <style> there. The theme's rules are scoped to html.cw-sc, so mark that frame's root as well.
 function themeFrame(frame) {
   const css = `${currentThemeCss()}
 ${readShell('frame.css')}`;
@@ -673,7 +597,6 @@ function themeAllFrames() {
 }
 
 async function applyThemeToSoundCloud() {
-  // SoundCloud follows prefers-color-scheme, so this switches its native dark/light mode.
   nativeTheme.themeSource = content.getTheme(store.get('theme'))?.scheme || 'dark';
   if (!sc) return;
   const wc = sc.webContents;
@@ -693,13 +616,11 @@ function isExtensionEnabled(ext) {
   return typeof v === 'boolean' ? v : ext.enabledByDefault;
 }
 
-// Each running extension gets a secret token with its API, so the main process knows which
-// extension is asking (other code on the page can't pose as it) and what it declared it may do.
-const extTokens = new Map(); // token -> { id, network }
+const extTokens = new Map();
 
 async function injectExtensions() {
   const wc = sc.webContents;
-  extTokens.clear(); // the page reloaded: old tokens went with it
+  extTokens.clear();
   for (const ext of content.listExtensions()) {
     if (!isExtensionEnabled(ext)) continue;
     if (ext.css) scCssKeys.push({ kind: 'ext', key: await wc.insertCSS(ext.css) });
@@ -708,7 +629,6 @@ async function injectExtensions() {
       const token = crypto.randomBytes(18).toString('hex');
       extTokens.set(token, { id: ext.id, network: ext.network });
       const code =
-        // The API is `nymori`; extensions written before 0.9.0 use its old name, so they get both.
         `(function(){try{(function(nymori, cloudwave){\n${ext.js}\n})(...Array(2).fill(window.nymori.forExtension(${id}, ${JSON.stringify(token)})));}` +
         `catch(e){console.error('[nymori] extension ' + ${id} + ' crashed:', e);}})();\n` +
         `//# sourceURL=nymori-ext://${ext.id}/${ext.main}`;
@@ -727,8 +647,6 @@ function updateWindowTitle() {
   if (!win) return;
   win.setTitle(nowPlaying?.title ? `${nowPlaying.title} · ${nowPlaying.artist} — nymori` : 'nymori');
 }
-
-// ---------------------------------------------------------------- IPC
 
 ipcMain.on('win:minimize', () => win?.minimize());
 ipcMain.on('win:maximize', () => (win?.isMaximized() ? win.unmaximize() : win?.maximize()));
@@ -763,7 +681,6 @@ ipcMain.on('np:update', (e, data) => {
   updateWindowTitle();
 });
 
-// ---- extension pages (registered inside the SoundCloud view, buttons live in the title bar)
 let extPages = [];
 let activePage = null;
 
@@ -780,12 +697,10 @@ ipcMain.on('pages:active', (e, id) => {
 ipcMain.handle('pages:get', () => ({ pages: extPages, active: activePage }));
 ipcMain.on('page:open', (_e, id) => sc?.webContents.send('page:open', String(id)));
 
-// ---- network access for extensions: HTTPS GET only, size- and time-limited
 ipcMain.handle('ext:fetch', async (e, token, url, as) => {
   if (!sc || e.sender !== sc.webContents || !isSoundCloud(e.senderFrame?.url)) throw new Error('not allowed');
   const ext = extTokens.get(String(token));
   if (!ext) throw new Error('not allowed');
-  // Only https, and only the sites the extension lists under "network" in its manifest.
   const check = (raw, base) => {
     let u;
     try {
@@ -800,7 +715,6 @@ ipcMain.handle('ext:fetch', async (e, token, url, as) => {
     return u;
   };
   let u = check(url);
-  // Redirects are followed by hand, so a listed site can't send the request on to one that isn't.
   const signal = AbortSignal.timeout(10000);
   let res;
   for (let hops = 0; ; hops++) {
@@ -822,14 +736,12 @@ ipcMain.handle('ext:fetch', async (e, token, url, as) => {
   return as === 'text' ? text : JSON.parse(text);
 });
 
-// ---- nymori account (Discord sign-in through nymori's server: backup, publishing, review)
 const errText = (e) => String(e?.message || e);
 const extId = (id) => {
   const s = String(id || '');
   if (!/^[a-z0-9-]{2,40}$/.test(s)) throw new Error('Invalid extension id');
   return s;
 };
-// "Wrong lyrics?" in the full-screen player: tell nymori's server (no account needed).
 ipcMain.on('lyrics:report', (e, r) => {
   if (!sc || e.sender !== sc.webContents || !r || typeof r !== 'object') return;
   const data = {
@@ -842,7 +754,6 @@ ipcMain.on('lyrics:report', (e, r) => {
   cloud.api('POST', '/lyrics/report', data, { anonymous: true }).catch((err) => DEV && console.log('[lyrics report]', err.message));
 });
 
-// Profiles and friends: the Friends view in the page asks through here (src/social.js checks it all).
 ipcMain.handle('social:call', (e, op, args) => {
   if (!sc || e.sender !== sc.webContents || !isSoundCloud(e.senderFrame?.url)) throw new Error('not allowed');
   return social.call(String(op), args);
@@ -850,8 +761,6 @@ ipcMain.handle('social:call', (e, op, args) => {
 app.on('before-quit', () => social.stop());
 app.on('will-quit', () => overlay.stop());
 
-// The now-playing overlay (src/overlay.js): the page's button toggles it, and the page works out
-// the current lyric line for it (it has the lyrics).
 ipcMain.on('overlay:toggle', (e) => sc && e.sender === sc.webContents && overlay.toggle());
 ipcMain.on('overlay:lyric', (e, text) => sc && e.sender === sc.webContents && overlay.lyric(text));
 
@@ -881,20 +790,16 @@ ipcMain.handle('account:queue', () => cloud.api('GET', '/admin/queue'));
 ipcMain.handle('account:decide', (_e, id, decision, note) =>
   cloud.api('POST', `/admin/extensions/${extId(id)}/${decision === 'approve' ? 'approve' : 'reject'}`, { note: String(note || '').slice(0, 300) })
 );
-// Admins: mark an extension's author as a verified publisher (or take it back).
 ipcMain.handle('account:verify', (_e, userId, verified) => {
   if (!/^\d{5,25}$/.test(String(userId))) throw new Error('Invalid user');
   return cloud.api('POST', `/admin/users/${userId}/${verified ? 'verify' : 'unverify'}`, {});
 });
-// The code of an extension under review, as text, for reading before approving.
 ipcMain.handle('account:viewExt', async (_e, id) => {
-  // Anyone may read an approved extension's code before installing it; admins also see pending ones.
   const r = await cloud.api('GET', `/extensions/${extId(id)}`, undefined, { anonymous: !cloud.signedIn });
   const files = Object.entries(r.files || {}).map(([p, b64]) => ({ path: p, text: Buffer.from(b64, 'base64').toString('utf8').slice(0, 200_000) }));
   return { manifest: r.manifest, files };
 });
 
-// What a backup holds: your settings, your own themes, and which marketplace extensions you use.
 async function collectBackup() {
   const s = store.get();
   const themes = [];
@@ -949,10 +854,9 @@ async function applyBackup(data) {
   broadcastUi('theme:changed', currentThemeCss());
   await applyLayout();
   broadcastUi('settings:changed', store.get());
-  sc?.webContents.reload(); // load the restored extensions
+  sc?.webContents.reload();
 }
 
-// ---- extension marketplace
 ipcMain.handle('market:extGallery', () => marketplace.extGallery());
 ipcMain.handle('market:extCommunity', () => marketplace.extCommunity());
 ipcMain.handle('market:extInstall', async (_e, item) => {
@@ -961,7 +865,6 @@ ipcMain.handle('market:extInstall', async (_e, item) => {
     source: String(item.source),
     id: String(item.id || ''),
     remote: item.remote && String(item.remote),
-    // What the install dialog showed: the download must match it.
     network: Array.isArray(item.network) ? item.network.map(String) : undefined,
   });
   cloud.noteChange();
@@ -974,7 +877,6 @@ ipcMain.handle('market:extUninstall', async (_e, id) => {
   sc?.webContents.reload();
 });
 
-// ---- theme marketplace
 ipcMain.handle('market:gallery', () => marketplace.gallery());
 ipcMain.handle('market:community', (_e, refresh) => marketplace.community({ refresh: !!refresh }));
 ipcMain.handle('market:install', async (_e, item) => {
@@ -1000,11 +902,10 @@ ipcMain.handle('rpc:info', () => ({ hasDefaultId: rpc.hasDefaultId() }));
 
 ipcMain.on('settings:open', openSettings);
 
-// ---- Settings → General
 const installDir = () => path.dirname(process.execPath);
 ipcMain.handle('app:info', () => ({
   version: app.getVersion(),
-  installed: updater.enabled(), // the installed app (not a dev run)
+  installed: updater.enabled(),
   installDir: app.isPackaged ? installDir() : '',
   openAtLogin: app.isPackaged ? app.getLoginItemSettings().openAtLogin : false,
   autoUpdates: store.get('updates')?.auto !== false,
@@ -1033,7 +934,6 @@ ipcMain.handle('app:uninstall', async () => {
 });
 ipcMain.handle('np:get', () => nowPlaying);
 
-// ---- Settings → Preferences: the page nymori opens on.
 const START_PAGES = { home: '/', feed: '/feed', library: '/you/library', likes: '/you/likes', sets: '/you/sets', albums: '/you/albums' };
 function startUrl() {
   const p = store.get('prefs')?.startPage;
@@ -1042,15 +942,12 @@ function startUrl() {
   return `https://soundcloud.com${START_PAGES[p] || '/'}`;
 }
 
-// ---- Settings → Performance
 const perfUi = () => {
   const p = store.get('perf') || {};
   return { effects: p.effects !== false, animations: p.animations !== false };
 };
 const sendPerfUi = () => sc && !sc.webContents.isDestroyed() && sc.webContents.send('perf:ui', perfUi());
 
-// Free memory: every page of ours runs a garbage collection and drops its decoded images and
-// other caches (they come back when needed). Music keeps playing.
 function trimMemory() {
   const pages = [sc, bar, settingsWin, { webContents: overlay.webContents }];
   for (const v of pages) {
@@ -1058,7 +955,6 @@ function trimMemory() {
     if (wc && !wc.isDestroyed()) wc.send('perf:trim');
   }
 }
-// A little after the window is minimized, then every 5 minutes while it stays minimized.
 let trimTimer = null;
 function trimWhileHidden(hidden) {
   clearTimeout(trimTimer);
@@ -1070,10 +966,6 @@ function trimWhileHidden(hidden) {
   };
   trimTimer = setTimeout(again, 15 * 1000);
 }
-// While the window is open but not being used (you're away from the PC, or in another app for a
-// couple of minutes), tidy up the same way, at most every 10 minutes. Garbage piles up while music
-// plays; Chromium only collects it when memory gets tight, so without this the page grows to
-// 1 GB and stays there. The tidy-up takes a fraction of a second, while nobody is looking.
 let awaySince = 0;
 let lastIdleTrim = Date.now();
 setInterval(() => {
@@ -1084,7 +976,6 @@ setInterval(() => {
   lastIdleTrim = Date.now();
   trimMemory();
 }, 30 * 1000).unref?.();
-// What nymori uses right now, all processes together. "Private" memory, like Task Manager shows.
 function perfStats() {
   const m = app.getAppMetrics();
   const kb = m.reduce((s, p) => s + (p.memory.privateBytes || p.memory.workingSetSize), 0);
@@ -1106,8 +997,6 @@ ipcMain.on('app:restart', (e) => {
   app.quit();
 });
 
-// Resume on restart: the song you were on and where. SoundCloud brings the song back by itself
-// (at 0:00); the page puts it back at this spot. Saved every 15 s at most, and when the app closes.
 let spotSavedAt = 0;
 let unsavedSpot = null;
 function rememberSpot(s) {
@@ -1131,11 +1020,6 @@ ipcMain.handle('settings:get', () => store.get());
 ipcMain.handle('theme:css', () => currentThemeCss());
 ipcMain.handle('rpc:status', () => rpc.status());
 
-// Settings → Audio output. Device ids only mean something inside SoundCloud's page, so the list
-// comes from there.
-// Asking for devices makes Chromium start its camera service (~60 MB) for as long as the page that
-// asked stays open, so ask from a short-lived hidden page on soundcloud.com (same ids as SoundCloud's
-// page) and close it straight after.
 ipcMain.handle('audio:outputs', async () => {
   if (!sc) return [];
   const probe = new BrowserWindow({ show: false, webPreferences: { session: sc.webContents.session, sandbox: true, contextIsolation: true } });
@@ -1154,8 +1038,6 @@ ipcMain.handle('audio:outputs', async () => {
 
 ipcMain.handle('layout:get', () => ({ chosen: store.get('layout'), effective: currentLayout() }));
 
-// The swap button (title bar in Classic, top bar in the others): SoundCloud's interface <-> nymori's.
-// Going to Classic remembers the layout you had, so swapping back restores it.
 ipcMain.on('ui:swap', async () => {
   if (currentLayout() !== 'classic') {
     store.set('uiSwapBack', store.get('layout'));
@@ -1170,7 +1052,7 @@ ipcMain.on('ui:swap', async () => {
   broadcastUi('settings:changed', store.get());
 });
 ipcMain.handle('themes:list', () =>
-  content.listThemes().map(({ css, ...t }) => t) // the UI doesn't need the CSS itself
+  content.listThemes().map(({ css, ...t }) => t)
 );
 ipcMain.handle('extensions:list', () => {
   const installed = marketplace.installedExtensions();
@@ -1179,7 +1061,7 @@ ipcMain.handle('extensions:list', () => {
     enabled: isExtensionEnabled(ext),
     hasCss: !!css,
     hasJs: !!js,
-    origin: ext.builtin ? 'builtin' : installed[ext.id]?.source?.source || 'local', // gallery | community | local
+    origin: ext.builtin ? 'builtin' : installed[ext.id]?.source?.source || 'local',
     repo: installed[ext.id]?.source?.repo || '',
   }));
 });
@@ -1217,7 +1099,7 @@ ipcMain.handle('settings:set', async (_e, key, value) => {
   } else if (key === 'updates.auto' && typeof value === 'boolean') {
     store.set('updates.auto', value);
     updater.setAuto(value);
-    if (value) updater.check(); // turned back on: catch up now
+    if (value) updater.check();
   } else if (key === 'audio.output' && (value === null || (value && typeof value === 'object'))) {
     const out = value && value.id ? { id: String(value.id).slice(0, 200), label: String(value.label || '').slice(0, 200) } : null;
     store.set('audio.output', out);
@@ -1254,15 +1136,13 @@ ipcMain.handle('content:reload', async (_e, kind) => {
     broadcastUi('theme:changed', currentThemeCss());
     await applyLayout();
   } else if (kind === 'extensions') {
-    sc?.webContents.reload(); // simplest way to unload old extension code
+    sc?.webContents.reload();
   }
 });
 
 ipcMain.on('open-external', (_e, url) => {
   if (typeof url === 'string' && /^https:\/\//.test(url)) shell.openExternal(url);
 });
-
-// ---------------------------------------------------------------- lifecycle
 
 app.on('window-all-closed', () => {
   rpc.shutdown();

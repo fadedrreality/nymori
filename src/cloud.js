@@ -1,12 +1,3 @@
-// nymori account: sign in with Discord, back up your setup, and use the online extension
-// marketplace. All of it goes through nymori's own small server (server/ in this repo).
-//
-// Signing in: nymori opens Discord's sign-in page in your normal browser. When you approve,
-// the browser is sent to a one-time address on this PC (http://127.0.0.1:<random port>), where
-// nymori is listening, and nymori exchanges what it receives for a session token, proving
-// with a secret it never sent anywhere (PKCE) that it started the sign-in. nymori never sees
-// your Discord password or a Discord token. The session token is encrypted with Windows (DPAPI)
-// before it touches the disk.
 const { app, safeStorage, shell } = require('electron');
 const { EventEmitter } = require('events');
 const crypto = require('crypto');
@@ -21,13 +12,12 @@ const SIGNIN_TIMEOUT = 5 * 60 * 1000;
 
 const events = new EventEmitter();
 let token = null;
-let user = null; // { id, name, username, avatar, admin }
-let pending = null; // { url } while waiting for the browser
+let user = null;
+let pending = null;
 let loopback = null;
-let syncing = null; // 'backup' | 'restore' | null
+let syncing = null;
 let lastError = '';
 
-// Supplied by main.js: how to read/write the local setup and the settings store.
 let hooks = { collect: async () => ({}), apply: async () => {}, store: null };
 
 const tokenFile = () => path.join(app.getPath('userData'), 'account.bin');
@@ -48,10 +38,8 @@ function state() {
 }
 const changed = () => events.emit('state', state());
 
-// ---------------------------------------------------------------- token storage
-
 function saveToken() {
-  if (!token || !safeStorage.isEncryptionAvailable()) return; // otherwise memory only, for this run
+  if (!token || !safeStorage.isEncryptionAvailable()) return;
   fs.writeFileSync(tokenFile(), safeStorage.encryptString(JSON.stringify({ token, api: API })));
 }
 
@@ -69,8 +57,6 @@ function dropToken() {
     fs.rmSync(tokenFile(), { force: true });
   } catch {}
 }
-
-// ---------------------------------------------------------------- server API
 
 async function api(method, route, data, { anonymous = false } = {}) {
   if (!API) throw new Error('nymori’s server isn’t set up in this build yet.');
@@ -101,8 +87,6 @@ async function api(method, route, data, { anonymous = false } = {}) {
   return out;
 }
 
-// ---------------------------------------------------------------- sign in / out
-
 const b64url = (buf) => buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 function closeLoopback() {
@@ -127,7 +111,6 @@ async function signIn() {
 
   const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://127.0.0.1');
-    // The one-time state is what proves the answer is ours; the path is whatever the server uses.
     if (u.searchParams.get('state') !== nonce) {
       res.writeHead(404).end();
       return;
@@ -149,7 +132,7 @@ async function signIn() {
   });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve); // only reachable from this PC
+    server.listen(0, '127.0.0.1', resolve);
   });
   const port = server.address().port;
   const url = `${API}/auth/start?${new URLSearchParams({ state: nonce, challenge, port: String(port) })}`;
@@ -187,8 +170,6 @@ async function signOut() {
   lastError = '';
   changed();
 }
-
-// ---------------------------------------------------------------- backup
 
 async function run(kind, fn) {
   if (!token) throw new Error('Sign in first.');
@@ -236,11 +217,8 @@ function setAutoBackup(on) {
   if (on) noteChange();
 }
 
-// ---------------------------------------------------------------- startup
-
 async function init(h) {
   hooks = { ...hooks, ...h };
-  // The previous GitHub-based account: forget its token.
   if (fs.existsSync(tokenFile())) {
     try {
       const d = JSON.parse(safeStorage.decryptString(fs.readFileSync(tokenFile())));
@@ -252,12 +230,10 @@ async function init(h) {
   try {
     user = await api('GET', '/me');
   } catch {
-    // offline: keep the token, the profile loads next time
   }
   changed();
 }
 
-// Re-read the profile (name, avatar, admin) when the Account page opens.
 let refreshing = null;
 function refresh() {
   if (!token || refreshing) return;

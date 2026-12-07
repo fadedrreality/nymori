@@ -1,4 +1,3 @@
-// SoundCloud links accept #t=1:23 to start at a time.
 const fmt = (s) => {
   s = Math.floor(s || 0);
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = String(s % 60).padStart(2, '0');

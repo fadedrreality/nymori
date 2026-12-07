@@ -7,7 +7,6 @@
  * @layout dock
  */
 
-/* nymori's UI: title bar, settings, and the dock layout shell */
 :root {
   --cw-bg: #0f1012;
   --cw-surface: #16171a;
@@ -20,7 +19,6 @@
   --cw-accent-text: #ffffff;
 }
 
-/* SoundCloud's own design variables, so the pages match */
 html.cw-sc body {
   --background-surface-color: #0f1012;
   --surface-rgb: 15, 16, 18;
@@ -51,7 +49,6 @@ html.cw-sc body {
   background: #0f1012;
 }
 
-/* Classic layout fallback (if you pick "Classic" in Settings → Layout) */
 html.cw-sc .header,
 html.cw-sc .playControls__bg,
 html.cw-sc .playControls__inner { background: #16171a !important; }

@@ -1,5 +1,3 @@
-// Changes the playback speed of SoundCloud's audio. With "keep pitch" off, faster also means
-// higher (nightcore) and slower means deeper (slowed).
 const PRESETS = [
   { name: 'Slowed', rate: 0.8, pitch: false },
   { name: 'Normal', rate: 1, pitch: true },
@@ -21,14 +19,12 @@ function applyAll() {
   media.forEach(apply);
 }
 
-// SoundCloud's <audio> element usually isn't in the page, so catch it when it starts playing.
 const origPlay = HTMLMediaElement.prototype.play;
 HTMLMediaElement.prototype.play = function (...args) {
   media.add(this);
   apply(this);
   if (!this.__cwSpeed) {
     this.__cwSpeed = true;
-    // SoundCloud resets the rate when it loads a new track.
     this.addEventListener('ratechange', () => apply(this));
     this.addEventListener('loadedmetadata', () => apply(this));
   }
@@ -45,10 +41,8 @@ function set(r, pitch = keepPitch, quiet = false) {
   render?.();
 }
 applyAll();
-// The player is paused before it's ever played, so make sure a reload keeps the rate too.
 setInterval(applyAll, 2000);
 
-// Shortcuts (changeable in Settings → Shortcuts on nymori 0.2.2+).
 if (nymori.registerShortcut) {
   nymori.registerShortcut({ id: 'faster', title: 'Speed up', keys: 'Ctrl+Shift+ArrowUp', run: () => set(rate + 0.05) });
   nymori.registerShortcut({ id: 'slower', title: 'Slow down', keys: 'Ctrl+Shift+ArrowDown', run: () => set(rate - 0.05) });

@@ -1,5 +1,3 @@
-// Builds assets/icon.ico (16–256px, PNG-compressed entries) from assets/icon.png.
-// Run: node_modules/electron/dist/electron.exe scripts/make-ico.js
 const { app, nativeImage } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -11,7 +9,7 @@ app.whenReady().then(() => {
   const pngs = sizes.map((s) => src.resize({ width: s, height: s, quality: 'best' }).toPNG());
   const header = Buffer.alloc(6);
   header.writeUInt16LE(0, 0);
-  header.writeUInt16LE(1, 2); // type: icon
+  header.writeUInt16LE(1, 2);
   header.writeUInt16LE(sizes.length, 4);
   const dir = Buffer.alloc(16 * sizes.length);
   let offset = 6 + dir.length;

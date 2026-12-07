@@ -1,15 +1,8 @@
-// Preload for the SoundCloud view.
-//  - watches SoundCloud's player bar and reports "now playing" to the main process
-//  - runs player commands from the title bar
-//  - exposes `window.nymori`, the API extensions get
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
-// nymori's features are for SoundCloud's own pages only. The sign-in popups (Apple, Facebook)
-// load this file too; they get nothing.
 const ON_SOUNDCLOUD = location.protocol === 'https:' && /(^|\.)soundcloud\.com$/.test(location.hostname);
 const expose = (name, api) => ON_SOUNDCLOUD && contextBridge.exposeInMainWorld(name, api);
 
-// Versions before 0.9.0 saved these under the app's old name: move them over once.
 if (ON_SOUNDCLOUD) {
   try {
     for (const k of Object.keys(localStorage)) {
@@ -21,8 +14,6 @@ if (ON_SOUNDCLOUD) {
   } catch {}
 }
 
-// The equalizer has to hook into Web Audio before SoundCloud's own scripts build their audio
-// chain, so it's installed here, at document start, rather than with the rest of the shell.
 if (ON_SOUNDCLOUD) try {
   const eq = ipcRenderer.sendSync('eq:boot');
   if (eq) contextBridge.executeInMainWorld({ func: (code) => (0, eval)(code), args: [eq] });
@@ -33,7 +24,6 @@ if (ON_SOUNDCLOUD) try {
 const VERSION = '0.10.8';
 const $ = (sel) => document.querySelector(sel);
 
-// SoundCloud's player bar selectors. If SoundCloud changes its markup, fix them here.
 const SEL = {
   title: '.playbackSoundBadge__titleLink',
   artist: '.playbackSoundBadge__lightLink',
@@ -57,17 +47,12 @@ const SEL = {
   userAvatar: '.header__userNavUsernameButton span[style*="background-image"]',
 };
 
-// Which window layout is active. "classic" keeps SoundCloud's interface; the others hide it
-// and nymori's shell (src/shell/shell.js) draws its own. Asked synchronously so the very
-// first paint already has the right classes (no flash of SoundCloud's header).
 let layout = 'classic';
 try {
   layout = ipcRenderer.sendSync('shell:getLayout') || 'classic';
 } catch {}
 const LAYOUT_CLASSES = ['cw-shell', 'cw-layout-dock', 'cw-layout-float', 'cw-layout-panel'];
 
-// Themes scope SoundCloud rules under html.cw-sc. SoundCloud rewrites <html>'s class
-// attribute as it boots, so keep putting ours back.
 function markRoot() {
   const root = document.documentElement;
   if (!root) return;
@@ -84,8 +69,6 @@ function watchRoot() {
 }
 if (document.documentElement) watchRoot();
 else document.addEventListener('DOMContentLoaded', watchRoot, { once: true });
-
-// ---------------------------------------------------------------- reading the player
 
 function parseTime(text) {
   if (!text) return 0;
@@ -136,9 +119,7 @@ function readState() {
   };
 }
 
-// ---------------------------------------------------------------- events for extensions
-
-const listeners = new Map(); // event -> Set<fn>
+const listeners = new Map();
 function on(event, fn) {
   if (typeof fn !== 'function') return () => {};
   if (!listeners.has(event)) listeners.set(event, new Set());
@@ -159,8 +140,6 @@ const trackKey = (s) => (s ? `${s.url}|${s.title}` : '');
 let last = null;
 let lastJson = 'null';
 
-// Resume on restart: SoundCloud brings back the last song, but at 0:00. Put it back where it was
-// (still paused), once, in the first minute.
 let resumeSpot = null;
 const resumeUntil = Date.now() + 60000;
 if (ON_SOUNDCLOUD) ipcRenderer.invoke('resume:get').then((r) => r?.url && r.position > 5 && (resumeSpot = r), () => {});
@@ -186,8 +165,6 @@ function poll() {
 }
 setInterval(poll, 500);
 
-// ---------------------------------------------------------------- player commands
-
 function click(sel) {
   const el = $(sel);
   if (!el) return false;
@@ -195,7 +172,6 @@ function click(sel) {
   return true;
 }
 
-// Seek by "clicking" SoundCloud's (hidden) timeline at a fraction of its width.
 function seek(fraction) {
   const bar = $(SEL.timeline);
   if (!bar) return false;
@@ -209,7 +185,6 @@ function seek(fraction) {
   return true;
 }
 
-// SoundCloud's volume works in steps of 10% (Shift+↑/↓), so step towards the target.
 function volumeKey(up) {
   const key = up ? 'ArrowUp' : 'ArrowDown';
   const init = { key, code: key, keyCode: up ? 38 : 40, which: up ? 38 : 40, shiftKey: true, bubbles: true, cancelable: true };
@@ -223,7 +198,6 @@ function setVolume(v, retry = false) {
   const target = Math.round(Math.max(0, Math.min(1, Number(v) || 0)) * 10);
   if (!retry && s?.muted && target > 0 && vol?.classList.contains('muted')) click(SEL.mute);
   for (let i = 0; i < Math.abs(target - cur); i++) volumeKey(target > cur);
-  // SoundCloud sometimes swallows a step; check once and nudge.
   if (!retry) setTimeout(() => setVolume(v, true), 250);
   return true;
 }
@@ -244,10 +218,8 @@ const player = {
   setVolume,
 };
 
-// Click SoundCloud's own "Sign in" button (its class names change, so match by text).
 function openSignIn() {
   const all = [...document.querySelectorAll('button, a')].filter((el) => /^\s*sign in\s*$/i.test(el.textContent || ''));
-  // Prefer a visible button; with a nymori layout SoundCloud's header is hidden, so fall back.
   const btn = all.find((el) => el.offsetParent !== null) || all[0];
   if (btn) btn.click();
   else toast('Already signed in, or the Sign in button isn’t on this page.');
@@ -255,16 +227,13 @@ function openSignIn() {
 
 ipcRenderer.on('player:cmd', (_e, cmd) => {
   if (cmd === 'signin') openSignIn();
-  else if (cmd === 'openTrack') click(SEL.title); // SPA navigation keeps the music playing
+  else if (cmd === 'openTrack') click(SEL.title);
   else if (cmd === 'home') click(SEL.logo) || (location.href = 'https://soundcloud.com/');
   else player[cmd]?.();
   setTimeout(poll, 150);
 });
 
-// What you actually hear, for extensions that play sound of their own (Music Video's YouTube
-// player). level is the slider position (0..1); gain the loudness factor it stands for. Both
-// SoundCloud's slider and nymori's 1% slider follow a level³ loudness curve.
-let fineLevel = 1; // nymori's own slider (layouts); 1 in Classic
+let fineLevel = 1;
 function getVolume() {
   const s = readState();
   const muted = !!s?.muted;
@@ -281,8 +250,6 @@ function checkVolume() {
   }
 }
 player.getVolume = getVolume;
-
-// ---------------------------------------------------------------- toasts
 
 function toast(message, ms = 2600) {
   const host = document.body || document.documentElement;
@@ -310,11 +277,6 @@ function toast(message, ms = 2600) {
   }, ms);
 }
 
-// ---------------------------------------------------------------- keyboard shortcuts
-// Settings → Shortcuts. Player shortcuts and the ones extensions register run here, in a capture
-// listener on window. It runs before SoundCloud's own keyboard handling, so a key nymori uses
-// never also triggers SoundCloud's version. (Key naming matches src/shortcuts.js.)
-
 function keyName(code, key) {
   if (['Control', 'Shift', 'Alt', 'Meta', 'AltGraph', 'CapsLock'].includes(key)) return '';
   code = String(code || '');
@@ -337,11 +299,8 @@ ipcRenderer.on('shortcuts:changed', (_e, overrides) => (shortcutCfg.overrides = 
 ipcRenderer.on('shortcuts:enabled', (_e, on) => (shortcutCfg.enabled = !!on));
 const keysOf = (def) => (Object.hasOwn(shortcutCfg.overrides, def.id) ? shortcutCfg.overrides[def.id] : def.keys);
 
-// SoundCloud's own keys for these actions. nymori handles them itself, so once one is moved
-// to other keys or turned off, the old key stops doing anything.
 const SC_KEYS = new Set(['Space', 'Shift+ArrowRight', 'Shift+ArrowLeft', 'Shift+ArrowUp', 'Shift+ArrowDown', 'L', 'M']);
 
-// In nymori's layouts the shell owns the volume (1% steps); in Classic it's SoundCloud's.
 function volumeStep(up) {
   if (layout !== 'classic' && listeners.get('shortcut')?.size) emit('shortcut', up ? 'volUp' : 'volDown');
   else volumeKey(up);
@@ -358,7 +317,7 @@ const PLAYER_RUN = {
   'player.volDown': () => volumeStep(false),
 };
 
-const extShortcuts = new Map(); // "extId/id" -> { id, title, keys, ext, run }
+const extShortcuts = new Map();
 function publishShortcuts() {
   ipcRenderer.send('shortcuts:ext', [...extShortcuts.values()].map(({ id, title, keys, ext }) => ({ id, title, keys, ext })));
 }
@@ -388,13 +347,10 @@ ipcRenderer.on('shortcuts:run', (_e, id) => runShortcut(String(id)));
 const NAV_KEYS = /^(Shift\+)?(Tab|Enter|NumpadEnter|Escape|Backspace|Delete|Home|End|PageUp|PageDown|F\d{1,2})$|^Arrow(Up|Down|Left|Right)$/;
 const isEditable = (el) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || ''));
 function shortcutFor(e) {
-  if (!e.isTrusted) return null; // e.g. the volume steps below, sent to SoundCloud on purpose
-  // While typing, plain keys (and Shift+arrows, which select text) belong to the text field.
+  if (!e.isTrusted) return null;
   if (isEditable(e.composedPath()[0]) && !(e.ctrlKey || e.altKey || e.metaKey)) return null;
   const combo = comboOf(e);
   if (!combo) return null;
-  // All shortcuts off: SoundCloud's own single keys (Space, L, M, Shift+arrows…) are kept from it
-  // too. Keys for moving around the page (Tab, Enter, Esc, arrows, Page Up…) still work.
   if (shortcutCfg.enabled === false) {
     if (e.ctrlKey || e.altKey || e.metaKey || NAV_KEYS.test(combo)) return null;
     return { id: '', quiet: true };
@@ -407,9 +363,8 @@ window.addEventListener(
   (e) => {
     const def = shortcutFor(e);
     if (!def) return;
-    if (!def.quiet) e.preventDefault(); // blocked only from SoundCloud: Space still scrolls the page
+    if (!def.quiet) e.preventDefault();
     e.stopImmediatePropagation();
-    // Holding a key repeats it; only the volume should follow that.
     if (def.id && (!e.repeat || /^player\.vol/.test(def.id))) runShortcut(def.id);
   },
   true
@@ -428,13 +383,7 @@ for (const type of ['keypress', 'keyup']) {
   );
 }
 
-// ---------------------------------------------------------------- extension pages
-// Like Spicetify's custom apps: an extension registers a page, it gets a button in the
-// title bar, and opening it covers SoundCloud's content area (between header and player).
-
-const pages = new Map(); // id -> { id, title, icon, render, cleanup }
-// Things extensions offer to the rest of the app, e.g. the lyrics extension's lookup,
-// which the full-screen player uses. name -> object with functions.
+const pages = new Map();
 const services = new Map();
 let pageHost = null;
 let openPageId = null;
@@ -467,7 +416,6 @@ function registerPage(extId, def) {
 function layoutPageHost() {
   if (!pageHost) return;
   if (layout !== 'classic') {
-    // Cover the content area the shell leaves free (its edges are CSS variables on <html>).
     pageHost.style.top = 'var(--cw-top, 0px)';
     pageHost.style.bottom = 'var(--cw-bottom, 0px)';
     pageHost.style.left = 'var(--cw-left, 0px)';
@@ -531,19 +479,14 @@ function closePage() {
 ipcRenderer.on('page:open', (_e, id) => (openPageId === id ? closePage() : openPage(id)));
 window.addEventListener('resize', layoutPageHost);
 window.addEventListener('keydown', (e) => e.key === 'Escape' && pageHost && closePage());
-// Clicking a SoundCloud link navigates underneath the page; close it so you see where you went.
 setInterval(() => {
   if (pageHost && location.href !== openedAt) closePage();
   else layoutPageHost();
 }, 400);
 
-// Network access for extensions goes through the main process (SoundCloud's CSP blocks most hosts).
-// The token says which extension is asking; the main process checks that extension's "network" list.
 function extFetch(token, url, as = 'json') {
   return ipcRenderer.invoke('ext:fetch', token, String(url), as === 'text' ? 'text' : 'json');
 }
-
-// ---------------------------------------------------------------- the extension API
 
 function forExtension(rawId, rawToken) {
   const id = String(rawId);
@@ -598,9 +541,6 @@ function forExtension(rawId, rawToken) {
 
 expose('nymori', { version: VERSION, forExtension });
 
-// ---------------------------------------------------------------- the shell bridge
-// Used by nymori's own layouts (src/shell/shell.js, injected by the main process).
-
 let winState = { maximized: false };
 ipcRenderer.on('win:state', (_e, st) => {
   winState = st;
@@ -619,8 +559,6 @@ ipcRenderer.on('shell:layout', (_e, next) => {
   emit('layout', layout);
 });
 
-// SoundCloud is a single-page app: clicking a real link lets its router navigate without
-// reloading, so the music keeps playing.
 function navigate(href) {
   let u;
   try {
@@ -642,15 +580,12 @@ function readUser() {
   if (!link) return null;
   const href = link.getAttribute('href') || '';
   const avatarEl = $(SEL.userAvatar);
-  // The avatar's label reads "<name>’s avatar" (wrapped in bidi marks); it's the only place the name is.
   const label = (avatarEl?.getAttribute('aria-label') || '').replace(/[\u200e\u200f\u2066-\u2069]/g, '');
   const name = label.replace(/[’']s avatar$/i, '').trim() || href.replace(/^\//, '');
   const m = /url\(["']?(.*?)["']?\)/.exec(avatarEl?.style.backgroundImage || '');
   return { href, name, avatar: m ? m[1].replace(/-t\d+x\d+\./, '-t200x200.') : '' };
 }
 
-// Profiles and friends (the shell's Friends view). The main process decides what each request
-// may do (src/social.js); arguments are copied to plain data on the way.
 const SOCIAL_OPS = new Set(['account', 'signIn', 'cancelSignIn', 'me', 'profile', 'saveProfile', 'saveFavorites', 'friends', 'search', 'addFriend', 'removeFriend', 'report', 'scLink', 'scStart', 'scCheck', 'scShow', 'scUnlink', 'scLookup', 'uploadBanner', 'removeBanner', 'listenAlong', 'stopListening',
   'adminStats', 'adminUsers', 'adminUser', 'adminBan', 'adminVerify', 'adminClear', 'adminSignOut', 'adminProfileReports', 'adminDismiss', 'adminLyrics', 'adminDismissLyrics', 'adminQueue', 'adminDecide']);
 let socialAccount = null;
@@ -660,7 +595,6 @@ ipcRenderer.on('social:account', (_e, a) => {
 });
 ipcRenderer.on('social:listeners', (_e, n) => emit('listeners', Math.max(0, Number(n) || 0)));
 ipcRenderer.on('overlay:lyrics', (_e, on) => emit('overlayLyrics', !!on));
-// Settings → Performance: effects and animations on or off, and "free memory".
 let perfUi = { effects: true, animations: true };
 ipcRenderer.on('perf:ui', (_e, p) => {
   perfUi = { effects: p?.effects !== false, animations: p?.animations !== false };
@@ -668,9 +602,9 @@ ipcRenderer.on('perf:ui', (_e, p) => {
 });
 ipcRenderer.on('perf:trim', () => {
   try {
-    globalThis.gc?.(); // the page's JavaScript heap (one heap for the page and this preload)
+    globalThis.gc?.();
   } catch {}
-  webFrame.clearCache(); // decoded images, fonts and other caches; they reload when needed
+  webFrame.clearCache();
 });
 const social = {
   call: (op, ...args) =>

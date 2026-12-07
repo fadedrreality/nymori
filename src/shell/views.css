@@ -1,6 +1,3 @@
-/* nymori's own pages (views.js): Home, Search and Library. Themes can style them through
-   #cw-shell::part(view) and the same --cw-* variables as the rest of the shell. */
-
 .view {
   top: var(--cw-top, 0px); left: var(--cw-left, 0px); right: var(--cw-right, 0px); bottom: 0;
   overflow-y: auto; overflow-x: hidden; background: var(--bg);
@@ -13,7 +10,6 @@
 .v-page.enter { animation: v-in .25s ease; }
 @keyframes v-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
-/* placeholder while SoundCloud loads the page underneath */
 .v-loading { animation: v-in .2s ease .15s both; }
 .sk { background: var(--sf2); border-radius: 10px; animation: sk-pulse 1.2s ease-in-out infinite; }
 .sk-title { width: 260px; height: 36px; margin: 6px 0 28px; }
@@ -23,7 +19,6 @@
 .sk-line.short { width: 60%; }
 @keyframes sk-pulse { 50% { opacity: .5; } }
 
-/* header */
 .v-head { display: flex; align-items: flex-end; gap: 16px; margin: 6px 0 22px; }
 .v-titles { flex: 1; min-width: 0; }
 .v-head h1 { margin: 0; font-size: 34px; line-height: 1.1; font-weight: 800; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -38,14 +33,12 @@
 }
 .sc-toggle:hover { color: var(--tx); border-color: var(--mu); }
 
-/* shelves */
 .shelf { margin-bottom: 30px; }
 .shelf-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
 .shelf-head h2 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -.01em; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px; }
 .grid.people { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 
-/* cards */
 .card { padding: 10px; border-radius: var(--rd); cursor: pointer; transition: background .15s; min-width: 0; }
 .card:hover { background: color-mix(in srgb, var(--tx) 6%, transparent); }
 .cover { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--sf2); box-shadow: 0 8px 22px rgba(0,0,0,.28); }
@@ -60,7 +53,6 @@
 .sub { display: block; margin-top: 3px; color: var(--mu); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 a.sub:hover { color: var(--tx); text-decoration: underline; }
 
-/* play buttons */
 .pb {
   position: absolute; right: 10px; bottom: 10px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
   color: var(--at); background: linear-gradient(135deg, var(--ac), var(--ac2));
@@ -72,7 +64,6 @@ a.sub:hover { color: var(--tx); text-decoration: underline; }
 .card.is-playing .cover { box-shadow: 0 0 0 2px var(--ac), 0 8px 22px rgba(0,0,0,.28); }
 .card.is-playing .ttl, .row.is-playing .ttl, .best.is-playing .best-ttl { color: var(--ac); }
 
-/* search: chips, top result, rows */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 24px; }
 .chip { padding: 7px 14px; border-radius: 999px; background: var(--sf2); color: var(--mu); font-weight: 600; font-size: 12.5px; transition: color .12s, background .12s; }
 .chip:hover { color: var(--tx); }
@@ -110,13 +101,10 @@ a.sub:hover { color: var(--tx); text-decoration: underline; }
 .row .kind { align-self: center; }
 .row .when { color: var(--mu); font-size: 12px; text-align: right; white-space: nowrap; }
 
-/* ---------------------------------------------------------------- Library
-   Each category has its own pair of colours (--c1, --c2); themes can override them. */
 .cat-likes, .hero-likes { --c1: var(--cw-likes-1, #8b5cf6); --c2: var(--cw-likes-2, #ec4899); }
 .cat-sets, .hero-sets { --c1: var(--cw-sets-1, #06b6d4); --c2: var(--cw-sets-2, #6366f1); }
 .cat-albums, .hero-albums { --c1: var(--cw-albums-1, #f97316); --c2: var(--cw-albums-2, #e11d48); }
 
-/* overview tiles */
 .cats { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-bottom: 34px; }
 .cat {
   position: relative; height: 168px; padding: 20px; border-radius: 18px; overflow: hidden; text-align: left;
@@ -129,7 +117,6 @@ a.sub:hover { color: var(--tx); text-decoration: underline; }
 }
 .cat:hover { transform: translateY(-3px); box-shadow: 0 16px 38px color-mix(in srgb, var(--c1) 34%, transparent); }
 .cat:active { transform: translateY(-1px); }
-/* covers fanned out on the right */
 .cat-fan { position: absolute; right: -6px; top: 50%; width: 150px; height: 120px; transform: translateY(-50%); pointer-events: none; }
 .cat-fan img {
   position: absolute; right: calc(var(--n) * 34px); top: 50%; width: 96px; height: 96px; border-radius: 10px; object-fit: cover;
@@ -146,7 +133,6 @@ a.sub:hover { color: var(--tx); text-decoration: underline; }
 .cat-ttl { font-size: 22px; font-weight: 800; letter-spacing: -.015em; line-height: 1.1; }
 .cat-sub { font-size: 12.5px; color: rgba(255, 255, 255, .78); }
 
-/* category pages: header */
 .hero {
   position: relative; display: flex; align-items: flex-end; gap: 24px; margin: -26px -36px 18px; padding: 44px 36px 26px;
   background: linear-gradient(180deg, color-mix(in srgb, var(--c1) 34%, transparent), transparent);
@@ -179,20 +165,17 @@ a.sub:hover { color: var(--tx); text-decoration: underline; }
 .filter-in::placeholder { color: var(--mu); }
 .filter-in::-webkit-search-cancel-button { filter: invert(.6); }
 
-/* switching category */
 .cat-bar { display: flex; align-items: center; gap: 12px; margin: 0 0 20px; }
 .cat-chips { margin: 0; flex: 1; min-width: 0; }
 .cat-chips .chip { display: inline-flex; align-items: center; gap: 7px; }
 .cat-chips .chip svg { width: 15px; height: 15px; }
 
-/* list or grid */
 .view-toggle { display: flex; flex: none; padding: 3px; gap: 2px; border-radius: 999px; background: var(--sf2); }
 .vt { width: 34px; height: 30px; border-radius: 999px; display: grid; place-items: center; color: var(--mu); transition: background .15s, color .15s; }
 .vt svg { width: 17px; height: 17px; }
 .vt:hover { color: var(--tx); }
 .vt.is-on { background: var(--tx); color: var(--bg); }
 
-/* list rows: number, cover, title + artist, genre/year, plays/tracks, likes, length */
 .row.trow { grid-template-columns: 28px 52px minmax(0, 1fr) 150px 84px 84px 56px; }
 .row.trow .tag { justify-self: start; }
 .row.trow .empty-tag { border: 0; padding: 0; }
@@ -237,7 +220,6 @@ a.sub:hover { color: var(--tx); text-decoration: underline; }
   .best-ttl { font-size: 20px; }
 }
 
-/* a track's page */
 .t-hero { position: relative; margin: -26px -36px 26px; padding: 44px 36px 24px; overflow: hidden; isolation: isolate; }
 .t-bg { position: absolute; inset: -60px; z-index: -1; background: var(--art, none) center / cover; filter: blur(60px) saturate(1.4); opacity: .55; }
 .t-hero::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, transparent 30%, var(--bg)); }
@@ -334,7 +316,6 @@ a.sub:hover { color: var(--tx); text-decoration: underline; }
   .t-text h1 { font-size: 30px; }
 }
 
-/* someone's profile */
 .p-hero { padding-top: 70px; }
 .p-hero.has-banner .t-bg { inset: 0; filter: saturate(1.1); opacity: .6; }
 .p-hero.has-banner::after { background: linear-gradient(180deg, rgba(0, 0, 0, .15) 0%, color-mix(in srgb, var(--bg) 70%, transparent) 55%, var(--bg)); }

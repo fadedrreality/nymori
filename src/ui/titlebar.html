@@ -111,7 +111,6 @@
   cw.on('np', render);
   cw.invoke('np:get').then(render);
 
-  // Extension pages: one button each, built with DOM APIs (titles/icons come from extensions).
   const SVG = 'http://www.w3.org/2000/svg';
   function renderPages(pages, active) {
     const box = $('pages');

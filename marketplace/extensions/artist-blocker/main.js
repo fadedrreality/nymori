@@ -1,5 +1,4 @@
-// Skips tracks by artists you've blocked. Works for autoplay, playlists and stations.
-let blocked = nymori.storage.get('artists', []); // [{ name, url }]
+let blocked = nymori.storage.get('artists', []);
 const key = (a) => String(a || '').trim().toLowerCase();
 const isBlocked = (t) => t && blocked.some((b) => key(b.name) === key(t.artist) || (b.url && b.url === t.artistUrl));
 let render = null;

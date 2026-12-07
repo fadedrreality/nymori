@@ -6,7 +6,6 @@
  * @scheme dark
  */
 
-/* nymori's own UI */
 :root {
   --cw-bg: #120c0a;
   --cw-surface: #1a1210;
@@ -18,7 +17,6 @@
   --cw-accent-text: #1f0a00;
 }
 
-/* SoundCloud's design variables */
 html.cw-sc body {
   --background-surface-color: #120c0a;
   --surface-rgb: 18, 12, 10;

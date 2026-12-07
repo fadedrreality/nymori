@@ -1,5 +1,3 @@
-// Marketplace for themes and extensions: the bundled gallery, community items from GitHub, and
-// install-from-link for themes. Installing copies files into the user's themes/extensions folder.
 const fs = require('fs');
 const path = require('path');
 const content = require('./content');
@@ -9,7 +7,7 @@ const GALLERY_DIR = path.join(__dirname, '..', 'marketplace');
 const MAX_CSS_BYTES = 512 * 1024;
 const GITHUB_TOPIC = 'nymori-theme';
 
-let communityCache = null; // { at, items }
+let communityCache = null;
 
 const safeId = (s) =>
   String(s || '')
@@ -42,7 +40,6 @@ async function httpGet(url, { json = false, maxBytes = MAX_CSS_BYTES } = {}) {
   return json ? JSON.parse(text) : text;
 }
 
-// Community themes: public GitHub repos tagged with the topic, with a theme.css at the root.
 async function community({ refresh = false } = {}) {
   if (!refresh && communityCache && Date.now() - communityCache.at < 3600_000) return communityCache.items;
   const data = await httpGet(
@@ -70,7 +67,6 @@ async function community({ refresh = false } = {}) {
   return items;
 }
 
-// A theme file must be CSS, not a web page or something else entirely.
 function validateCss(css) {
   if (/<\s*(html|script|body|!doctype)/i.test(css)) throw new Error("That link doesn't point to a CSS file");
   if (!/[{}]/.test(css)) throw new Error("That file doesn't look like a theme");
@@ -109,7 +105,6 @@ async function install(item) {
   return `user:${id}`;
 }
 
-// Only removes files from the user's themes folder.
 function uninstall(themeId) {
   const m = /^user:([a-z0-9_-]+)$/.exec(String(themeId));
   if (!m) throw new Error('Only installed themes can be removed');
@@ -117,17 +112,13 @@ function uninstall(themeId) {
   if (fs.existsSync(file)) fs.unlinkSync(file);
 }
 
-
-// ================================================================ extensions
-
 const EXT_GALLERY_DIR = path.join(GALLERY_DIR, 'extensions');
-const SOURCE_FILE = '.nymori-source.json'; // where a marketplace extension came from
-const OLD_SOURCE_FILE = '.cloudwave-source.json'; // its name before 0.9.0
+const SOURCE_FILE = '.nymori-source.json';
+const OLD_SOURCE_FILE = '.cloudwave-source.json';
 const MAX_EXT_FILE = 1024 * 1024;
 
 const userExtDir = () => content.userDir('extensions');
 
-// Installed user extensions by manifest id: { id: { folder, source } }
 function installedExtensions() {
   const out = {};
   let dirs = [];
@@ -179,8 +170,6 @@ function extGallery() {
     .filter(Boolean);
 }
 
-// Community extensions: published by nymori users to nymori's server and approved there.
-// Installed copies get a "c-" id prefix, so one can never replace a built-in or your own extension.
 const localId = (remoteId) => `c-${safeId(remoteId)}`;
 async function extCommunity() {
   const list = await cloud.api('GET', '/extensions', undefined, { anonymous: true });
@@ -204,7 +193,6 @@ function withInstalled(items) {
   return items.map((i) => ({ ...i, installed: !!installed[i.id] }));
 }
 
-// Only plain relative file paths inside the extension (no "..", no absolute paths).
 function relPath(p) {
   const s = String(p || '').replace(/\\/g, '/');
   if (!s || s.startsWith('/') || s.split('/').some((x) => x === '..' || x === '') || !/^[\w./-]+$/.test(s)) return null;
@@ -223,8 +211,6 @@ function writeExtension(id, files, source) {
   fs.writeFileSync(path.join(folder, SOURCE_FILE), JSON.stringify({ ...source, installedAt: Date.now() }, null, 2));
 }
 
-// Gallery extensions ship with the app, and installing one copies it into your extensions folder.
-// After an app update, bring those copies up to date when the app carries a newer version.
 const newer = (a, b) => {
   const pa = String(a).split('.').map((n) => parseInt(n, 10) || 0);
   const pb = String(b).split('.').map((n) => parseInt(n, 10) || 0);
@@ -265,7 +251,6 @@ async function installExtension(item) {
     if (!/^[a-z0-9-]{2,40}$/.test(remote)) throw new Error('Unknown extension');
     const pkgData = await cloud.api('GET', `/extensions/${remote}/download`, undefined, { anonymous: true });
     const manifest = pkgData.manifest || {};
-    // The sites it can reach must be the ones you were shown before installing.
     const network = content.cleanHosts(manifest.network);
     if (item.network && [...network].sort().join() !== [...content.cleanHosts(item.network)].sort().join()) {
       throw new Error('This extension changed since the list loaded. Refresh and check it again.');
@@ -292,14 +277,12 @@ async function installExtension(item) {
   throw new Error('Unknown source');
 }
 
-// Removes an extension from the user's extensions folder (never touches built-in ones).
 function uninstallExtension(id) {
   const hit = installedExtensions()[String(id).toLowerCase()];
   if (!hit) throw new Error('That extension isn’t installed in your extensions folder');
   fs.rmSync(hit.folder, { recursive: true, force: true });
 }
 
-// The files of a local extension, for publishing: everything in its folder except hidden files.
 function extensionFiles(id) {
   const hit = installedExtensions()[String(id).toLowerCase()];
   if (!hit) throw new Error('Only extensions in your extensions folder can be published');

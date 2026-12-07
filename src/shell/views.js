@@ -1,35 +1,21 @@
-// ---------------------------------------------------------------- nymori's own pages
-// Home, Search and Library, drawn by nymori. Runs inside the shell (same scope as shell.js:
-// el, icon, root, app, api, pageState).
-//
-// SoundCloud's own page for the same address stays loaded underneath, out of sight. nymori
-// reads what that page shows and draws it in its own design, and its play buttons press
-// SoundCloud's. So playback, the queue and autoplay behave exactly as they do on SoundCloud.
-// If a page can't be read (SoundCloud changed its markup, or it's still loading), SoundCloud's
-// own page shows instead, so nothing ever goes missing.
 (() => {
 
 const view = el('div', 'view');
 view.setAttribute('part', 'view');
 view.hidden = true;
-app.prepend(view); // first, so the player, full-screen view and menus stay on top
-// The top bar can be see-through (floating layout). While one of nymori's pages covers
-// SoundCloud's, this strip sits behind the bar so SoundCloud's page doesn't show through it.
+app.prepend(view);
 const barCover = el('div', 'bar-cover');
 barCover.hidden = true;
 app.prepend(barCover);
 
 const txt = (n) => (n?.textContent || '').replace(/\s+/g, ' ').trim();
 const artOf = (n) => {
-  // The picture's own span first: an empty placeholder span can come before it.
   const span = n?.querySelector('span[style*="background-image"]') || n?.querySelector('span.sc-artwork, .sc-artwork span');
   const m = /url\(["']?(.*?)["']?\)/.exec(span?.style.backgroundImage || '');
   return m ? m[1].replace(/-t\d+x\d+\./, '-t300x300.') : '';
 };
 const hrefOf = (a) => a?.getAttribute('href') || '';
 const isPlaying = (n) => !!n?.querySelector('.sc-button-play.sc-button-pause, .sc-button-pause');
-
-// ---- reading SoundCloud's page
 
 function readTile(t) {
   const link = t.querySelector('.playableTile__mainHeading, .playableTile__artworkLink');
@@ -41,12 +27,11 @@ function readTile(t) {
     sub: txt(userLink),
     subHref: hrefOf(userLink),
     art: artOf(t),
-    round: /^\/[^/?#]+\/?$/.test(href), // a profile (/name), not a track or playlist
+    round: /^\/[^/?#]+\/?$/.test(href),
     playable: !!t.querySelector('.sc-button-play'),
   };
 }
 
-// Shelves: a heading with a row of tiles (Home's modules, Library's sections).
 function readShelves(sel, titleSel) {
   return [...document.querySelectorAll(sel)]
     .map((m) => ({
@@ -62,8 +47,6 @@ function readHome() {
   return sections.length ? { kind: 'home', sections } : null;
 }
 
-// Library: Liked songs, Playlists and Albums. SoundCloud's other library tabs (Stations,
-// Following, History) and the Feed aren't part of nymori's design.
 const CATEGORIES = [
   { id: 'likes', title: 'Liked songs', sub: 'Every track you’ve liked', href: '/you/likes', icon: 'heart' },
   { id: 'sets', title: 'Playlists', sub: 'Made by you, or saved', href: '/you/sets', icon: 'playlist' },
@@ -71,7 +54,6 @@ const CATEGORIES = [
 ];
 const tilesIn = (n) => [...(n?.querySelectorAll('.playableTile') || [])].map(readTile).filter((i) => i.href && i.title);
 
-// The overview (/you/library): one section per library tab, each linking to its full page.
 function readLibrary() {
   const byHref = new Map();
   const sections = [...document.querySelectorAll('.collectionSection')];
@@ -79,8 +61,6 @@ function readLibrary() {
     for (const a of s.querySelectorAll('a[href^="/you/"]')) byHref.set(hrefOf(a), s);
   }
   if (!CATEGORIES.some((c) => byHref.has(c.href))) return null;
-  // A section's "see all" link only shows once it has a few items; until then, go by its place
-  // (SoundCloud lists them in this order).
   CATEGORIES.forEach((c, i) => {
     const s = sections[i];
     if (!byHref.has(c.href) && s && !s.querySelector('a[href^="/you/"]')) byHref.set(c.href, s);
@@ -89,13 +69,10 @@ function readLibrary() {
   return { kind: 'library', cats };
 }
 
-// Tiles only show a title and an artist. SoundCloud's page already holds the rest (length, plays,
-// likes, genre...) in its track and playlist models, so read it from there: no extra requests.
-// These are SoundCloud's internals; if they change, the rows just show less.
 let scRequire = null;
-let scStores = null; // [track store, playlist store]
+let scStores = null;
 let scStoresTried = 0;
-let scFound = {}; // resource type -> SoundCloud's store of those models
+let scFound = {};
 function modelStores() {
   if (scStores) return scStores;
   if (Date.now() - scStoresTried >= 3000) {
@@ -123,7 +100,6 @@ function scDetails() {
       if (!a?.permalink_url) continue;
       const path = a.permalink_url.replace(/^https?:\/\/[^/]+/, '');
       byPath.set(path, a);
-      // Private items carry a secret-link token (/s-AbC123) that the page's links leave off.
       const open = path.replace(/\/s-[A-Za-z0-9]+$/, '');
       if (open !== path && !byPath.has(open)) byPath.set(open, a);
     }
@@ -143,8 +119,6 @@ function detailsOf(a) {
   };
 }
 
-// A full category page (/you/likes, /you/sets, /you/albums): one long list that SoundCloud
-// keeps loading as its page scrolls.
 function readCategory(id) {
   const section = document.querySelector('.collectionSection');
   if (!section) return null;
@@ -155,14 +129,12 @@ function readCategory(id) {
     if (!d.year) delete d.year;
     Object.assign(it, d);
   }
-  // Albums: the release year follows the artist ("Name · 2025").
   if (id === 'albums') {
     for (const [i, t] of [...section.querySelectorAll('.playableTile')].entries()) {
       const y = /·\s*(\d{4})\s*$/.exec(txt(t.querySelector('.playableTile__description')));
       if (y && items[i]) items[i].year = y[1];
     }
   }
-  // Nothing yet: still loading (placeholders), or truly empty.
   if (!items.length && section.querySelector('.audibleTilePlaceholder, .sc-loading, .loading')) return null;
   return { kind: 'category', id, items };
 }
@@ -176,7 +148,6 @@ function readSearch() {
     if (sound) {
       const titleA = sound.querySelector('.soundTitle__title');
       const userA = sound.querySelector('.soundTitle__username');
-      // The element's class says what it is (its label calls everything a playlist).
       const label = sound.getAttribute('aria-label') || '';
       const kind = sound.classList.contains('track') ? 'Track' : /^album/i.test(label) ? 'Album' : 'Playlist';
       results.push({
@@ -207,27 +178,18 @@ function readSearch() {
   }
   const tabs = [...document.querySelectorAll('.searchOptions__navigationLink')]
     .map((a) => ({ label: txt(a), href: hrefOf(a) }))
-    .filter((t) => t.href && !/\/search\/go\b/.test(t.href)); // skip the Go+ upsell tab
+    .filter((t) => t.href && !/\/search\/go\b/.test(t.href));
   if (!results.length && !artists.length) return null;
   return { kind: 'search', q, tabs, results, artists };
 }
 
-// ---- a track's page (/artist/track)
-// The track itself comes from SoundCloud's track model (already in the page, see scDetails). The
-// comments and the related tracks come from SoundCloud's page under ours.
-
-// First parts of an address that are SoundCloud's own pages, not an artist.
 const NOT_ARTIST = /^\/(you|search|discover|stream|feed|upload|settings|messages|notifications|charts|pages|n|people|tags|stations|popular|terms-of-use|imprint|jobs|premium|pro|creator|creators|artists|mobile|go|signin|logout|login|signup|connect|apps|charts|player|oembed)\//;
-// Second parts that are an artist's tabs, not a track.
 const NOT_TRACK = /^\/[^/]+\/(sets|likes|reposts|tracks|albums|popular-tracks|followers|following|comments|spotlight|toptracks)\/?$/;
 const TRACK_PATH = /^\/[^/]+\/[^/]+(\/s-[A-Za-z0-9]+)?\/?$/;
 const isTrackPath = (p) => TRACK_PATH.test(p) && !NOT_ARTIST.test(p) && !NOT_TRACK.test(p);
 const bigArt = (u) => (u || '').replace(/-(large|t\d+x\d+)\./, '-t500x500.');
 const noSecret = (u) => (u || '').split(/[?#]/)[0].replace(/\/s-[A-Za-z0-9]+\/?$/, '').replace(/\/$/, '');
 
-// SoundCloud's newer track page (signed in) lives in an iframe (soundcloud.com/n/...) on the same
-// site. Its frame keeps earlier pages too, hidden: only what's on screen belongs to this page.
-// Its buttons are labelled in your SoundCloud language, so they're found by their icons instead.
 function webiFrame() {
   const want = `/n${location.pathname.replace(/\/$/, '')}`;
   let any = null;
@@ -251,7 +213,6 @@ function webiDoc() {
     return null;
   }
 }
-// The newer page for exactly this address (not one it still holds from before).
 function webiHere() {
   const f = webiFrame();
   try {
@@ -260,10 +221,9 @@ function webiHere() {
     return null;
   }
 }
-let trackArtist = ''; // the artist of the track page being read ("/name")
+let trackArtist = '';
 const onScreen = (n) => !!n && n.getClientRects().length > 0;
 const iconOf = (b) => b.querySelector('svg path')?.getAttribute('d') || '';
-// Icons of the newer page's track buttons (their first path), off and on.
 const WEBI_ICONS = {
   play: ['m19.653 11.367', 'M6.5 4.25a.75'],
   like: ['M21.25 9.9375', 'M7.88889 3C6.40208'],
@@ -271,9 +231,6 @@ const WEBI_ICONS = {
   copy: ['M18.8058 5.0691'],
 };
 const WEBI_ON = { like: 'M7.88889 3C6.40208' };
-// Right after a track page opens, SoundCloud's newer page already has the new address but still
-// shows the previous track for a moment: its buttons would play (pause, like...) that one. So its
-// track buttons are only used once its title is this track's.
 const squash = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
 function webiShows(main, title) {
   if (!title) return true;
@@ -286,7 +243,6 @@ function webiBtn(kind, m) {
   if (!main) return null;
   if (kind !== 'follow' && m?.kind === 'track' && !webiShows(main, m.title)) return null;
   if (kind === 'follow') {
-    // The artist's card: the one on screen with a link to their followers; Follow is its first button.
     const u = trackArtist;
     const link = [...main.querySelectorAll('a[href$="/followers"]')].find((a) => onScreen(a) && (!u || new URL(a.href).pathname === `${u}/followers`));
     let box = link;
@@ -297,7 +253,6 @@ function webiBtn(kind, m) {
   if (!icons) return null;
   return [...main.querySelectorAll('button')].find((b) => onScreen(b) && icons.some((p) => iconOf(b).startsWith(p))) || null;
 }
-// One of the page's buttons for this track: the older page's own, or the newer page's.
 const TRACK_BTN = {
   play: '.fullListenHero .sc-button-play, .soundTitle__playButtonHero .sc-button-play',
   like: '.l-listen-engagement .sc-button-like, .soundActions .sc-button-like',
@@ -309,17 +264,12 @@ const TRACK_BTN = {
 function trackBtn(kind, m = lastModel) {
   return document.querySelector(TRACK_BTN[kind]) || webiBtn(kind, m);
 }
-// The track page's play button, for the Friends view (social.js) when it starts a track.
 socialHooks.playButton = () => trackBtn('play');
 
-// ---- add a track to a playlist: SoundCloud's own dialog (your playlists, and a tab to make a
-// new one). Its "Add to playlist" button is made for the track, out of sight, and clicked; the
-// dialog then shows over our page (see modalOpen). SoundCloud's internals: if they change, this
-// returns false and the caller falls back to SoundCloud's own track page.
 let atpKey = null;
 let atpBtn = null;
 function addToPlaylist(id) {
-  modelStores(); // finds SoundCloud's require
+  modelStores();
   const r = scRequire;
   if (!id || !r) return false;
   try {
@@ -344,10 +294,6 @@ function addToPlaylist(id) {
   }
 }
 
-// ---- keeping the library fresh
-// SoundCloud fetches your library lists (liked songs, playlists, albums) once and keeps them for
-// the whole session, so changes made elsewhere (the website, the phone app) only showed after a
-// restart. Dropping its saved lists makes it fetch them again the next time a library page opens.
 const LIBRARY_LISTS = new Set(['library-playlist', 'like']);
 function forgetLibrary(olderThan = 0) {
   modelStores();
@@ -364,8 +310,6 @@ function forgetLibrary(olderThan = 0) {
   }
   return n;
 }
-// The Refresh button on library pages: forget the lists, then open the page again (by way of
-// another page, so SoundCloud builds it anew). Playback isn't touched.
 function refreshLibrary(btn) {
   if (btn) btn.disabled = true;
   forgetLibrary();
@@ -377,8 +321,6 @@ function refreshLibrary(btn) {
   hop(here === '/you/library' ? '/you/sets' : '/you/library');
   setTimeout(() => hop(here), 250);
 }
-// Back in the app (after changing something on the website, say), and every few minutes: forget
-// lists older than a minute, unless a library page is showing them right now.
 function forgetStaleLibrary() {
   if (!/^\/you\//.test(location.pathname)) forgetLibrary(60 * 1000);
 }
@@ -394,13 +336,10 @@ function refreshBtn() {
 const isOn = (b) => {
   if (!b) return false;
   if (b.classList.contains('sc-button-selected') || b.getAttribute('aria-pressed') === 'true') return true;
-  // Newer page: a filled heart; Follow turns from a filled button into an outlined one.
   if (iconOf(b).startsWith(WEBI_ON.like)) return true;
   if (b.classList.contains('MuiButton-root') && !b.querySelector('svg')) return !b.classList.contains('MuiButton-contained');
   return false;
 };
-// The newer page's comments (on screen): avatar, name, the moment in the track, when, the text.
-// A comment's replies are <li>s inside it: only look at its own parts, not theirs.
 const ownAll = (li, sel) => [...li.querySelectorAll(sel)].filter((n) => n.closest('li') === li);
 const own = (li, sel) => ownAll(li, sel)[0] || null;
 function webiCommentItems() {
@@ -408,7 +347,6 @@ function webiCommentItems() {
   if (!main) return null;
   return [...main.querySelectorAll('li')].filter((li) => onScreen(li) && own(li, 'img') && own(li, 'p') && own(li, '[role=group]'));
 }
-// Its heart (outlined, or filled once liked); the number of likes sits next to it.
 const commentLikeBtn = (li) => ownAll(li, 'button').find((b) => WEBI_ICONS.like.some((p) => iconOf(b).startsWith(p))) || null;
 function webiComments() {
   const items = webiCommentItems();
@@ -447,14 +385,12 @@ function webiCommentLike(i) {
   return !!b;
 }
 
-// A compact track or playlist (the related tracks and "in albums/playlists" lists).
 function readBadge(b) {
   const a = b.querySelector('.soundTitle__title');
   const u = b.querySelector('.soundTitle__username');
   return { href: hrefOf(a), title: txt(a), sub: txt(u), subHref: hrefOf(u), art: artOf(b), playable: !!b.querySelector('.sc-button-play') };
 }
 
-// Old descriptions can hold HTML (links, &nbsp;); show them as the text they read as.
 const plainText = (s) => {
   const t = String(s || '');
   if (!/<[a-z!/]|&[a-z#0-9]+;/i.test(t)) return t.trim();
@@ -466,12 +402,9 @@ function readTrack() {
   const details = scDetails();
   const a = details.get(path) || details.get(noSecret(path));
   if (!a || a.kind !== 'track') {
-    // The newer page is up but SoundCloud's model isn't here: give up sooner than usual.
     if (webiDoc()?.querySelector('main')) quickGiveUp = true;
     return null;
   }
-  // Right after a click SoundCloud's page can still be the previous one: only read its comments
-  // and lists once its header shows this track.
   const hero = document.querySelector('.fullListenHero .soundTitle__title');
   const fresh = !!hero && txt(hero) === txt({ textContent: a.title });
   const u = a.user || {};
@@ -520,19 +453,13 @@ function readTrack() {
   };
 }
 
-// ---- someone's profile (/artist, and its tabs: /artist/tracks, /artist/sets...)
-// The person comes from SoundCloud's user model; their tracks, playlists and the sidebar from
-// SoundCloud's page under ours.
 const PROFILE_TABS = 'popular-tracks|tracks|albums|sets|reposts';
 const PROFILE_PATH = new RegExp(`^/([^/]+)(/(${PROFILE_TABS}))?/?$`);
-// Single-word addresses that are SoundCloud's own pages, not people.
 const NOT_PERSON = /^\/(you|discover|stream|feed|upload|search|settings|messages|notifications|charts|logout|signin|signup|login|terms-of-use|pages|jobs|premium|pro|people|stations|mobile|go|artists|creators|imprint|popular|tags|n|charts|for-artists|next|gift|apps|connect)(\/|$)/i;
 const isProfilePath = (p) => PROFILE_PATH.test(p) && !NOT_PERSON.test(p);
 
-// Has this SoundCloud account linked a nymori profile? (asked once per person, then remembered)
-const nymoriOf = new Map(); // SoundCloud user id -> undefined (asking) | null (no) | { id, name, avatar }
+const nymoriOf = new Map();
 function nymoriFor(scId) {
-  // Signed out of nymori, the request just fails and there's no button.
   if (!scId || !api.social) return null;
   const key = String(scId);
   if (!nymoriOf.has(key)) {
@@ -554,7 +481,6 @@ function readProfile() {
   const details = scDetails();
   const u = details.get(`/${m[1]}`) || details.get(`/${m[1].toLowerCase()}`);
   if (!u || u.kind !== 'user') return null;
-  // Right after a click SoundCloud's page can still be the previous person's.
   if (txt(header.querySelector('.profileHeaderInfo__userName')).indexOf(txt({ textContent: u.username })) < 0) return null;
   const base = `/${u.permalink || m[1]}`;
   const items = [...main.querySelectorAll('.soundList__item .sound')].map((sound) => {
@@ -563,7 +489,6 @@ function readProfile() {
     const label = sound.getAttribute('aria-label') || '';
     const href = hrefOf(titleA);
     const model = details.get(href.split('?')[0]);
-    // The model knows best what it is (the page's label calls albums playlists).
     const kind = model
       ? model.kind === 'track' ? 'Track' : model.is_album || /^(album|ep|single|compilation)$/.test(model.set_type || '') ? 'Album' : 'Playlist'
       : sound.classList.contains('track') || /^track/i.test(label) ? 'Track' : /^album/i.test(label) ? 'Album' : 'Playlist';
@@ -579,7 +504,6 @@ function readProfile() {
       ...detailsOf(model),
     };
   }).filter((i) => i.href && i.title);
-  // Nothing yet: still loading, or truly empty.
   if (!items.length && main.querySelector('.sc-loading, .loading, .soundList__placeholder')) return null;
   const tabs = [...document.querySelectorAll('.userInfoBar__tabs a')].map((a) => ({ label: txt(a), href: hrefOf(a) })).filter((t) => t.href && t.label);
   const follow = document.querySelector('.userInfoBar .sc-button-follow, .profileHeader .sc-button-follow');
@@ -624,9 +548,6 @@ const ROUTES = [
   { match: { test: isTrackPath }, read: readTrack },
 ];
 
-// ---- doing things on SoundCloud's page
-
-// The element SoundCloud shows for an item, found by its link.
 function scItem(href) {
   for (const a of document.querySelectorAll(`a[href="${CSS.escape(href)}"]`)) {
     if (host.contains(a)) continue;
@@ -638,27 +559,19 @@ function scItem(href) {
 function playItem(href) {
   const b = scItem(href)?.querySelector('.sc-button-play');
   if (b) b.click();
-  else api.navigate(href); // not on the page any more: open it instead
+  else api.navigate(href);
 }
 function go(href) {
   if (href) api.navigate(href);
 }
 
-// SoundCloud only loads artwork (and further results) as its page scrolls. Its page is hidden
-// under ours, so keep it scrolled to the same place as ours: pictures load as they come into
-// view, and reaching the bottom loads more, just as on SoundCloud.
 const scMax = () => Math.max(0, document.documentElement.scrollHeight - innerHeight);
 function syncScroll() {
   const max = view.scrollHeight - view.clientHeight;
   scrollTo(0, max > 0 ? Math.round((view.scrollTop / max) * scMax()) : 0);
 }
-// SoundCloud only loads a picture once its tile has been on screen, and its page sits hidden
-// under ours. So bring each tile that still has no picture into view, once and briefly. Tiles
-// are found as they appear (sections render late), and the number of tries per page is capped:
-// long lists (Liked songs) would otherwise keep loading more until the very end; further down,
-// pictures load as you scroll (syncScroll).
 const WARM_TRIES = 20;
-const WARM_DWELL = 1200; // ms on screen: SoundCloud's lists check where they are 400 ms after scrolling stops
+const WARM_DWELL = 1200;
 let warmedFor = '';
 let warmTries = 0;
 let warming = false;
@@ -680,7 +593,6 @@ function warmImages(key) {
   warming = true;
   span.scrollIntoView({ block: 'center' });
   setTimeout(() => {
-    // Everything that was on screen had its chance.
     warmTried.add(span);
     for (const s of bare()) {
       const r = s.getBoundingClientRect();
@@ -690,8 +602,6 @@ function warmImages(key) {
     syncScroll();
   }, WARM_DWELL);
 }
-
-// ---- drawing
 
 const PLAY = 'M8 5.1v13.8a1 1 0 0 0 1.5.9l10.6-6.9a1 1 0 0 0 0-1.7L9.5 4.2A1 1 0 0 0 8 5.1';
 const PAUSE = 'M7 4h3.5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1m6.5 0H17a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-3.5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1';
@@ -781,13 +691,8 @@ function row(item, i) {
   return r;
 }
 
-// ---- Library
-
-// Long lists get redrawn whenever SoundCloud loads more of them or a picture arrives. Keep the
-// rows and cards that didn't change (same element, so their pictures don't flash) and only
-// build the new ones.
-let kept = new Map(); // key -> element, from the last drawing
-let keeping = null; // the next drawing's map, while drawing
+let kept = new Map();
+let keeping = null;
 function keep(key, make) {
   if (keeping && !keeping.has(key)) {
     const old = kept.get(key);
@@ -795,7 +700,7 @@ function keep(key, make) {
     keeping.set(key, node);
     return node;
   }
-  return make(); // the same thing twice on one page: the second one gets its own element
+  return make();
 }
 
 const clock = (ms) => {
@@ -817,9 +722,6 @@ const stat = (ic, n, title) => {
   return s;
 };
 
-// One line of a category's list: number, cover (play on hover), title and artist, then what
-// SoundCloud knows about it. Songs: genre, plays, likes, length. Playlists and albums: year,
-// number of tracks, likes, length.
 function listRow(item, i, songs) {
   const r = el('div', 'row trow');
   r.dataset.href = item.href;
@@ -851,7 +753,6 @@ function listHead(songs) {
     el('span', 'dur', icon('clock'))
   );
 }
-// The same, as a card: plays and length (songs) or tracks and length under the artist.
 function gridCard(item, songs) {
   const sub = item.year && !songs ? `${item.sub} · ${item.year}` : item.sub;
   const c = card({ ...item, sub });
@@ -860,7 +761,6 @@ function gridCard(item, songs) {
   return c;
 }
 
-// List or grid, remembered per category.
 const VIEW_KEY = 'nymori.libraryView';
 const views = (() => {
   try {
@@ -894,7 +794,6 @@ function viewToggle(id) {
 
 const catOf = (id) => CATEGORIES.find((c) => c.id === id);
 
-// Overview tile: the category's own pictures fanned out behind its name.
 function catTile(c, items) {
   const t = el('button', `cat cat-${c.id}`);
   t.type = 'button';
@@ -916,7 +815,6 @@ function catTile(c, items) {
   return t;
 }
 
-// Liked songs / Playlists / Albums: switch between them without leaving the Library.
 function catChips(current) {
   const chips = el('div', 'chips cat-chips');
   for (const c of CATEGORIES) {
@@ -928,9 +826,8 @@ function catChips(current) {
   return chips;
 }
 
-// Narrow the list down as you type (what SoundCloud has loaded so far).
-const filters = new Map(); // page -> text
-let filterBox = null; // reused across redraws so typing isn't interrupted
+const filters = new Map();
+let filterBox = null;
 function filterInput(page) {
   if (!filterBox || filterBox.dataset.page !== page) {
     const input = el('input', 'filter-in');
@@ -976,11 +873,8 @@ function emptyState(c) {
   return el('div', 'empty', el('span', 'empty-ic', icon(c.icon)), el('p', '', text));
 }
 
-// ---- a track's page
-
-// The waveform: SoundCloud's own outline of the track (a list of heights), drawn as bars.
 const WAVE_BARS = 160;
-const waves = new Map(); // waveform url -> heights 0..1 (or a promise while loading)
+const waves = new Map();
 function waveFor(url) {
   if (!url || !/^https:\/\/wave\.sndcdn\.com\//.test(url)) return null;
   const have = waves.get(url);
@@ -1023,17 +917,12 @@ function fillWave(box, bars) {
   box.classList.add('ready');
 }
 
-// Is this page's track the one in the player?
 const isCurrent = (m) => {
   const s = api.state();
   return !!s?.url && noSecret(s.url) === m.url;
 };
-// SoundCloud's page (underneath ours) may not have drawn its play button yet when ours is
-// pressed, right after the page opens. Then wait for it (a few seconds at most) instead of
-// doing nothing, which made Play need several presses. Presses while waiting are ignored.
-let starting = null; // { url, until }
+let starting = null;
 function scPlayButton(m) {
-  // The newer page's play button has no label; the player's own row for this track works too.
   return trackBtn('play', m) || scItem(m.href)?.querySelector('.sc-button-play') || null;
 }
 function startTrack(m) {
@@ -1045,7 +934,7 @@ function startTrack(m) {
   paintTrack();
   const page = location.href;
   const wait = setInterval(() => {
-    const gone = location.href !== page; // left the page meanwhile
+    const gone = location.href !== page;
     const btn = !gone && scPlayButton(m);
     if (btn || gone || Date.now() > starting.until) {
       clearInterval(wait);
@@ -1055,7 +944,6 @@ function startTrack(m) {
     }
   }, 100);
 }
-// Click on the waveform: jump there (starting the track first if another one is playing).
 function seekTrack(m, f) {
   if (isCurrent(m)) return api.cmd('seek', f);
   startTrack(m);
@@ -1201,8 +1089,6 @@ function commentRow(c) {
       const wasOn = like.classList.contains('is-on');
       const was = parseInt(like.textContent, 10) || 0;
       if (!webiCommentLike(c.i)) return;
-      // Show it right away, then match what SoundCloud's page really shows (this row is kept
-      // between redraws, so it wouldn't be redrawn if the like didn't go through).
       show(!wasOn, Math.max(0, was + (wasOn ? -1 : 1)));
       setTimeout(() => {
         const now = webiComments()?.[c.i];
@@ -1262,17 +1148,14 @@ function sideRow(item) {
   return r;
 }
 
-// Where the track is: the played part of the waveform, and the play button. Every tick, no redraw.
 function paintTrack() {
   const m = lastModel;
   if (!m || m.kind !== 'track' || view.hidden) return;
   const s = api.state();
   const cur = isCurrent(m);
-  // position() (shell.js) runs on between SoundCloud's once-a-second clock, so the bar glides.
   const pos = cur ? position() : 0;
   const f = cur && s.duration ? Math.max(0, Math.min(1, pos / s.duration)) : 0;
   for (const w of view.querySelectorAll('.wave')) {
-    // Only when it moved by half a pixel or more: no redraw otherwise.
     if (Math.abs(f - (w._f ?? -1)) * (w.clientWidth || 1) >= 0.5) {
       w._f = f;
       w.style.setProperty('--done', `${(f * 100).toFixed(3)}%`);
@@ -1291,8 +1174,6 @@ function paintTrack() {
     play.classList.toggle('is-loading', loading);
   }
 }
-
-// ---- someone's profile
 
 function profileHero(m) {
   const hero = el('header', 't-hero p-hero');
@@ -1318,7 +1199,6 @@ function profileHero(m) {
     actions.appendChild(f);
   }
   if (m.nymori) {
-    // They linked their nymori profile (and proved this SoundCloud account is theirs).
     const n = el('button', 't-act p-nymori', icon('user'), el('span', '', 'nymori profile'));
     n.type = 'button';
     n.title = `${m.nymori.name} on nymori`;
@@ -1354,7 +1234,6 @@ function profileHero(m) {
   return hero;
 }
 
-// One of their tracks, playlists or albums.
 function profileRow(item, i) {
   const r = el('div', 'row trow p-row');
   r.dataset.href = item.href;
@@ -1400,7 +1279,6 @@ function renderProfile(m) {
       for (const l of m.links) {
         const b = el('button', 't-tag', l.label);
         b.type = 'button';
-        // SoundCloud's own link opens it (in your browser).
         b.addEventListener('click', () => document.querySelectorAll('.web-profiles a')[l.i]?.click());
         links.appendChild(b);
       }
@@ -1435,7 +1313,6 @@ const RENDER = {
       header('Library', 'Your liked songs, playlists and albums.', refreshBtn()),
       el('div', 'cats', ...CATEGORIES.map((c) => catTile(c, by[c.id] || []))),
     ];
-    // SoundCloud shows these as one-row carousels: only their first few have pictures.
     if (by.likes?.length) out.push(shelf({ title: 'Recently liked', items: by.likes.slice(0, 6) }));
     if (by.sets?.length) out.push(shelf({ title: 'Your playlists', items: by.sets.slice(0, 6) }));
     return out;
@@ -1498,7 +1375,6 @@ const RENDER = {
   },
 };
 
-// Playing state changes often; mark it without redrawing.
 function paintPlaying() {
   for (const n of view.querySelectorAll('[data-href]')) {
     if (n.classList.contains('pb')) continue;
@@ -1509,22 +1385,19 @@ function paintPlaying() {
   }
 }
 
-// ---- keeping up with SoundCloud's page
-
-let scOwnFor = ''; // address where you asked for SoundCloud's own page
+let scOwnFor = '';
 let lastKey = '';
 let lastJson = '';
-let lastModel = null; // what the current drawing shows
-const LOADING = '\0loading'; // lastKey while the loading placeholder shows
-const LOAD_WAIT = 8000; // how long a page of ours may take before SoundCloud's own page shows
-const QUICK_WAIT = 2500; // ...when it already looks like it can't be read (quickGiveUp)
-let quickGiveUp = false; // set by a reader while reading
-let staleKey = ''; // the drawn page SoundCloud is redrawing, and since when
+let lastModel = null;
+const LOADING = '\0loading';
+const LOAD_WAIT = 8000;
+const QUICK_WAIT = 2500;
+let quickGiveUp = false;
+let staleKey = '';
 let staleSince = 0;
 let waitKey = '';
 let waitSince = 0;
 
-// A SoundCloud dialog (sign in, add to playlist, cookie choices…) is on screen: get out of its way.
 function modalOpen() {
   for (const d of document.querySelectorAll('.modal, [role="dialog"][aria-modal="true"]')) {
     const r = d.getBoundingClientRect();
@@ -1535,7 +1408,6 @@ function modalOpen() {
 
 function update() {
   const r = ROUTES.find((x) => x.match.test(location.pathname));
-  // Why SoundCloud's own page is showing (for DevTools: the view's data-showing attribute).
   const why = !r ? 'other page' : app.dataset.layout === 'classic' ? 'classic layout' : pageState.active ? 'extension page'
     : scOwnFor === location.href ? 'asked for SoundCloud' : modalOpen() ? 'dialog open' : '';
   const off = !!why;
@@ -1551,8 +1423,6 @@ function update() {
   }
   const key = location.pathname + location.search;
   if (!model) {
-    // A page of ours that SoundCloud is still loading: show a placeholder rather than SoundCloud's
-    // page for a moment. If it still can't be read after a while, SoundCloud's page shows.
     if (!off && lastKey !== key) {
       if (waitKey !== key) {
         waitKey = key;
@@ -1563,8 +1433,6 @@ function update() {
         return;
       }
     }
-    // Already drawn and SoundCloud is redrawing its page (it can't be read for a moment): keep
-    // ours up rather than letting SoundCloud's show through, unless it stays unreadable.
     if (!off && lastKey === key && !view.hidden) {
       if (staleKey !== key) {
         staleKey = key;
@@ -1578,7 +1446,7 @@ function update() {
     return;
   }
   staleKey = '';
-  waitKey = ''; // the next visit to this page gets its full wait again
+  waitKey = '';
   view.hidden = false;
   document.documentElement.classList.add('cw-own-page');
   const json = JSON.stringify(model);
@@ -1588,23 +1456,19 @@ function update() {
   lastModel = model;
   paintPlaying();
   paintTrack();
-  if (json.includes('"art":""')) warmImages(key); // pictures SoundCloud hasn't loaded yet
+  if (json.includes('"art":""')) warmImages(key);
 }
 setInterval(update, 400);
 setTimeout(update);
-// The waveform moves 8 times a second while its track plays (update() above only runs every 400 ms).
 setInterval(() => {
   if (!view.hidden && lastModel?.kind === 'track' && state?.playing) paintTrack();
 }, 125);
-// Catch a change of page right away instead of at the next 400 ms tick.
 let seenHref = location.href;
 setInterval(() => {
   if (location.href === seenHref) return;
   seenHref = location.href;
   update();
 }, 50);
-// And as SoundCloud changes the address, before it draws the new page: so its page never shows
-// for a moment before ours (or our loading placeholder) covers it.
 for (const k of ['pushState', 'replaceState']) {
   const orig = history[k];
   history[k] = function (...args) {
@@ -1627,7 +1491,7 @@ function showLoading() {
     const cards = Array.from({ length: 12 }, () => el('div', 'sk-card', el('div', 'sk sk-art'), el('div', 'sk sk-line'), el('div', 'sk sk-line short')));
     view.replaceChildren(el('div', 'v-page v-loading', el('div', 'sk sk-title'), el('div', 'sk-grid', ...cards)));
     view.scrollTop = 0;
-    lastKey = LOADING; // so the real page counts as a new page when it arrives
+    lastKey = LOADING;
     lastJson = '';
     lastModel = null;
   }
@@ -1637,7 +1501,7 @@ function showLoading() {
 
 function draw(model, newPage) {
   const scroll = newPage ? 0 : view.scrollTop;
-  const focused = root.activeElement; // e.g. the filter box: keep typing in it
+  const focused = root.activeElement;
   if (newPage) kept = new Map();
   keeping = new Map();
   let parts;
@@ -1647,12 +1511,10 @@ function draw(model, newPage) {
     kept = keeping;
     keeping = null;
   }
-  // The page fades in when you arrive, not every time more of it loads.
   view.replaceChildren(el('div', `v-page v-${model.kind}${newPage ? ' enter' : ''}`, ...parts));
   view.scrollTop = scroll;
   if (focused && focused.isConnected && root.activeElement !== focused) focused.focus({ preventScroll: true });
 }
-// Redraw now with what's already been read (the filter changed).
 function redraw() {
   if (lastModel && !view.hidden) {
     draw(lastModel, false);
@@ -1660,9 +1522,6 @@ function redraw() {
   }
 }
 
-// The page's own scrollbar sits at the window's edge, outside anything nymori draws. Hide it
-// while nymori covers the page: the full-screen player, these pages (they scroll themselves)
-// and extension pages. A <style> rather than a class on <html>, which SoundCloud keeps rewriting.
 const noScrollbar = document.createElement('style');
 noScrollbar.id = 'cw-no-scrollbar';
 noScrollbar.textContent = 'html{scrollbar-width:none!important}html::-webkit-scrollbar,body::-webkit-scrollbar{display:none!important;width:0!important}';

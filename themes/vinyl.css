@@ -7,7 +7,6 @@
  * @layout panel
  */
 
-/* nymori's UI: title bar, settings, and the panel layout shell */
 :root {
   --cw-bg: #121010;
   --cw-surface: #1a1716;
@@ -20,7 +19,6 @@
   --cw-accent-text: #ffffff;
 }
 
-/* SoundCloud's own design variables, so the pages match */
 html.cw-sc body {
   --background-surface-color: #121010;
   --surface-rgb: 18, 16, 16;
@@ -51,7 +49,6 @@ html.cw-sc body {
   background: #121010;
 }
 
-/* Classic layout fallback (if you pick "Classic" in Settings → Layout) */
 html.cw-sc .header,
 html.cw-sc .playControls__bg,
 html.cw-sc .playControls__inner { background: #1a1716 !important; }

@@ -1,4 +1,3 @@
-/* Feed items whose context line says "reposted" */
 .stream .soundList__item:has(.soundContext__repost),
 .stream .soundList__item:has(.sc-ministats-reposts.soundContext__usernameLink),
 .stream .soundList__item:has(.soundContext__repostIcon) {

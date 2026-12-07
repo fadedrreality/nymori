@@ -1,4 +1,3 @@
-// A fixed layer behind SoundCloud's content showing the blurred cover art.
 const glow = document.createElement('div');
 glow.id = 'cw-ambient';
 document.body.prepend(glow);

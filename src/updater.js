@@ -1,25 +1,15 @@
-// Updates, Discord-style:
-//  1. On launch a small splash checks for an update. If there is one it downloads it (with
-//     progress) and restarts straight into the new version. No prompts.
-//  2. While the app runs it checks again every 30 minutes. A downloaded update is installed the
-//     next time nymori closes, or right away from the "Update" button in the top bar.
-// With automatic updates turned off (Settings → General), nothing is downloaded by itself:
-// checks still run, and an available update shows as "Update" in the top bar and in Settings,
-// downloading and installing only when clicked.
-// Updates come from GitHub Releases (see "publish" in package.json). Only the installed app
-// updates itself; `npm start` / `npm run dev` skip all of this.
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 const { EventEmitter } = require('events');
 
 const events = new EventEmitter();
 const CHECK_EVERY_MS = 30 * 60 * 1000;
-const LAUNCH_CHECK_TIMEOUT_MS = 6000; // offline or GitHub slow: don't hold the app hostage
+const LAUNCH_CHECK_TIMEOUT_MS = 6000;
 
 let autoUpdater = null;
-let state = { status: 'idle', version: null, percent: 0, checked: 0 }; // status: idle | checking | available | downloading | ready
-let auto = true; // download and install updates by themselves
-let installWhenReady = false; // clicked "Update" before it finished downloading
+let state = { status: 'idle', version: null, percent: 0, checked: 0 };
+let auto = true;
+let installWhenReady = false;
 
 function setState(next) {
   state = { ...state, ...next };
@@ -53,8 +43,6 @@ function load() {
 
 const enabled = () => app.isPackaged && process.platform === 'win32';
 
-// ---------------------------------------------------------------- launch splash
-
 function createSplash() {
   const win = new BrowserWindow({
     width: 300,
@@ -74,8 +62,6 @@ function createSplash() {
   return win;
 }
 
-// Resolves when the app should continue starting. If an update got installed, the app is
-// restarting instead and this never resolves.
 function runLaunchCheck() {
   if (!enabled() || !auto) return Promise.resolve();
   const updater = load();
@@ -90,17 +76,16 @@ function runLaunchCheck() {
       events.off('state', onState);
       clearTimeout(timer);
       send({ text: 'Starting…' });
-      resolve(splash); // main closes it once the window is up
+      resolve(splash);
     };
     const onState = (s) => {
       if (s.status === 'checking') send({ text: 'Checking for updates…' });
       else if (s.status === 'downloading') {
-        clearTimeout(timer); // a download is happening: wait for it
+        clearTimeout(timer);
         send({ text: `Downloading update ${s.version ? 'v' + s.version : ''}`, percent: s.percent });
       } else if (s.status === 'ready') {
         send({ text: 'Installing update…', percent: 100 });
         done = true;
-        // Silent reinstall, then launch the new version.
         setTimeout(() => updater.quitAndInstall(true, true), 600);
       } else if (s.status === 'idle') finish();
     };
@@ -111,8 +96,6 @@ function runLaunchCheck() {
   });
 }
 
-// ---------------------------------------------------------------- while running
-
 function startBackgroundChecks() {
   if (!enabled()) return;
   const updater = load();
@@ -121,8 +104,6 @@ function startBackgroundChecks() {
   }, CHECK_EVERY_MS);
 }
 
-// The "Update" button (top bar, Settings): install a downloaded update now, or download one
-// (automatic updates off) and install it as soon as it's in.
 function install() {
   if (!enabled()) return;
   const updater = load();
@@ -135,7 +116,6 @@ function install() {
   }
 }
 
-// "Check for updates" in Settings.
 function check() {
   if (!enabled() || state.status === 'downloading' || state.status === 'ready') return;
   setState({ error: null });

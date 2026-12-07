@@ -1,25 +1,24 @@
-// Tiny JSON settings store kept in the app's userData folder.
 const { app } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
 const DEFAULTS = {
   theme: 'builtin:midnight',
-  layout: 'auto', // auto = whatever the theme asks for; or classic | dock | float | panel
-  extensions: {}, // { [extensionId]: boolean }
+  layout: 'auto',
+  extensions: {},
   adblock: true,
   rpc: { enabled: true, clientId: '', showPaused: false, showButton: true },
   window: { width: 1280, height: 820, maximized: false },
-  cloud: { autoBackup: false, gistId: '', lastBackup: 0 }, // nymori account backup
-  eq: { enabled: false, preset: 'flat', preamp: 0, bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }, // equalizer, dB
-  updates: { auto: true }, // download and install updates by themselves
-  audio: { output: null }, // { id, label } of the output device, or null for the Windows default
-  notifications: { nowPlaying: true }, // Windows notifications from the page (track changes)
-  shortcutsEnabled: true, // Settings → Shortcuts master switch: off = no shortcuts at all (nymori's, SoundCloud's, extensions')
-  shortcuts: {}, // { [actionId]: 'Ctrl+Shift+B' | '' (off) }, only the ones changed from the defaults
-  perf: { trimWhenHidden: true, trimWhenIdle: true, effects: true, animations: true, gpu: true }, // Settings → Performance
-  prefs: { startPage: 'home' }, // Settings → Preferences: home | feed | library | likes | sets | albums | last
-  playback: { resume: true }, // pick up the last song where it was when the app opens
+  cloud: { autoBackup: false, gistId: '', lastBackup: 0 },
+  eq: { enabled: false, preset: 'flat', preamp: 0, bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+  updates: { auto: true },
+  audio: { output: null },
+  notifications: { nowPlaying: true },
+  shortcutsEnabled: true,
+  shortcuts: {},
+  perf: { trimWhenHidden: true, trimWhenIdle: true, effects: true, animations: true, gpu: true },
+  prefs: { startPage: 'home' },
+  playback: { resume: true },
 };
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -46,7 +45,6 @@ function load() {
   try {
     merge(data, JSON.parse(fs.readFileSync(file, 'utf8')));
   } catch {
-    /* first run or corrupt file: keep defaults */
   }
 }
 

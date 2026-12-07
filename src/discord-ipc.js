@@ -1,5 +1,3 @@
-// Minimal Discord RPC client over Discord's local IPC socket — no dependencies.
-// Protocol: frames of [int32 opcode][int32 length][JSON], little-endian.
 const net = require('net');
 const path = require('path');
 const crypto = require('crypto');
@@ -34,7 +32,6 @@ class DiscordIPC extends EventEmitter {
   }
 
   async connect() {
-    // Discord listens on discord-ipc-0..9 (several clients, e.g. stable + canary, can run at once).
     for (let i = 0; i < 10 && !this.sock; i++) {
       try {
         this.sock = await openSocket(socketPath(i));
@@ -89,7 +86,6 @@ class DiscordIPC extends EventEmitter {
   _handle(op, msg) {
     if (op === OP.PING) return this._send(OP.PONG, msg);
     if (op === OP.CLOSE) {
-      // e.g. invalid client id
       this.ready?.reject(new Error(msg.message || 'Discord closed the connection'));
       this.ready = null;
       return this.close();

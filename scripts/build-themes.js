@@ -1,6 +1,3 @@
-// Generates the marketplace gallery: marketplace/themes/*.css + marketplace/index.json.
-// Each theme is a palette; the template maps it onto nymori's chrome variables and
-// SoundCloud's own design variables. Run: node scripts/build-themes.js
 const fs = require('fs');
 const path = require('path');
 

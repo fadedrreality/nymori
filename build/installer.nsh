@@ -1,7 +1,3 @@
-; nymori setup: a short branded wizard (Welcome -> Folder -> Install -> Finish).
-; Updates from the app run this same installer silently (/S --updated), which skips every page,
-; so the auto-updater works exactly as before.
-
 !macro customHeader
   !define MUI_FINISHPAGE_TITLE "nymori is ready"
   !define MUI_FINISHPAGE_TEXT "nymori is installed. It keeps itself up to date: new versions download in the background and install when you close it.$\r$\n$\r$\nSign in to SoundCloud inside the app, then make it yours with themes and extensions from the Marketplace."
@@ -17,7 +13,6 @@
   !insertmacro MUI_PAGE_WELCOME
 !macroend
 
-; Always install for the current user (no "all users" page, no admin prompt), like before.
 !macro customInstallMode
   StrCpy $isForceCurrentInstall "1"
 !macroend

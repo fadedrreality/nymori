@@ -1,4 +1,4 @@
-const STEPS = [15, 30, 60, 0]; // minutes, 0 = off
+const STEPS = [15, 30, 60, 0];
 let idx = -1;
 let timer = null;
 

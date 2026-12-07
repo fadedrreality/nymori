@@ -1,5 +1,3 @@
-// Preload for nymori's own pages (title bar, settings, the overlay).
-// Exposes a small whitelisted IPC bridge and keeps the active theme applied.
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 const SEND = new Set([
@@ -34,7 +32,7 @@ function setThemeCss(css) {
   if (!el) {
     el = document.createElement('style');
     el.id = 'cw-theme';
-    document.head.appendChild(el); // last in <head>, so it overrides base.css
+    document.head.appendChild(el);
   }
   el.textContent = css || '';
 }
@@ -44,7 +42,6 @@ window.addEventListener('DOMContentLoaded', async () => {
   setThemeCss(await ipcRenderer.invoke('theme:css'));
 });
 ipcRenderer.on('theme:changed', (_e, css) => setThemeCss(css));
-// Settings → Performance: "free memory".
 ipcRenderer.on('perf:trim', () => {
   try {
     globalThis.gc?.();

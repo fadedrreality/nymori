@@ -49,12 +49,10 @@
   .ov:not(.unlocked) .lockbtn { display: none; }
   [hidden] { display: none !important; }
 
-  /* card: cover on the left, title, progress and buttons on the right */
   .ov.card .main { display: flex; gap: 12px; padding: 10px; width: 360px; align-items: center; }
   .ov.card .cover { width: 76px; height: 76px; }
   .ov.card .bar { margin-top: 6px; }
   .ov.card .ctrls { margin-top: 4px; }
-  /* pill: one slim line */
   .ov.pill { border-radius: max(var(--r), 22px); }
   .ov.pill .main { display: flex; gap: 10px; padding: 6px 8px 6px 6px; width: 340px; align-items: center; }
   .ov.pill .cover { width: 40px; height: 40px; border-radius: 50%; }
@@ -66,7 +64,6 @@
   .ov.pill .lyric { padding-top: 2px; }
   .ov.pill .t { font-size: 13px; }
   .ov.pill .a { font-size: 12px; }
-  /* art: the cover, with the song over its bottom edge */
   .ov.art .main { position: relative; width: 180px; height: 180px; overflow: hidden; border-radius: var(--r); }
   .ov.art .cover { position: absolute; inset: 0; width: auto; height: auto; border-radius: 0; }
   .ov.art .info { position: absolute; left: 0; right: 0; bottom: 0; padding: 30px 10px 10px; background: linear-gradient(transparent, rgba(0,0,0,.75)); color: #fff; }
@@ -101,12 +98,11 @@ const $ = (id) => document.getElementById(id);
 const ov = $('ov');
 const PLAY = 'M8 5v14l11-7z';
 const PAUSE = 'M6 5h4v14H6zm8 0h4v14h-4z';
-let s = null; // overlay settings
+let s = null;
 let np = null;
 let stamp = 0;
 let lastArt = '';
 
-// The window follows the widget's size.
 function fit() {
   const r = document.body.getBoundingClientRect();
   cw.send('overlay:size', Math.ceil(r.width), Math.ceil(r.height));
@@ -146,7 +142,6 @@ function paint() {
   tick();
 }
 
-// The progress bar moves by itself between updates (once a second is plenty here).
 function tick() {
   if (!np || !np.duration) return ($('fill').style.transform = 'scaleX(0)');
   const pos = np.position + (np.playing ? (performance.now() - stamp) / 1000 : 0);
@@ -175,7 +170,6 @@ for (const [id, cmd] of [['prev', 'prev'], ['toggle', 'toggle'], ['next', 'next'
   $(id).addEventListener('click', () => cw.send('player:cmd', cmd));
 }
 $('lock').addEventListener('click', () => cw.invoke('overlay:set', { locked: true }));
-// Locked, the overlay lets clicks through, except while the mouse is over one of its buttons.
 for (const b of document.querySelectorAll('.ctrls button')) {
   b.addEventListener('mouseenter', () => cw.send('overlay:hover', true));
   b.addEventListener('mouseleave', () => cw.send('overlay:hover', false));

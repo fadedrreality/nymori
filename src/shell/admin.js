@@ -1,8 +1,3 @@
-// nymori shell: the Admin page, for admin accounts only (the server checks every request too).
-// Overview (how nymori is doing), People (find someone, ban, verify, clear their profile),
-// Reports (people and wrong lyrics) and Extensions (the review queue).
-// Shares shell.js's scope (api, el, icon, app, socialHooks); talks to the server through
-// api.social like the Friends view.
 (() => {
 const S = api.social;
 const av = el('div', 'social admin');
@@ -11,7 +6,7 @@ app.appendChild(av);
 
 let tab = 'overview';
 let openedAt = '';
-let person = null; // the person shown in People, or null for the list
+let person = null;
 let peopleQuery = { q: '', filter: 'recent' };
 let refreshTimer = 0;
 let seq = 0;
@@ -37,7 +32,6 @@ function button(cls, label, onClick) {
   b.addEventListener('click', onClick);
   return b;
 }
-// Actions that are hard to undo ask twice: the first click turns the button into "Sure? Click again".
 function sureButton(cls, label, onClick) {
   let armed = 0;
   const b = button(cls, label, async () => {
@@ -88,8 +82,6 @@ async function act(label, fn) {
   }
 }
 
-// ---- opening and closing
-
 function openAdmin() {
   if (!isAdmin()) return;
   socialHooks.close?.();
@@ -113,7 +105,6 @@ socialHooks.openAdmin = openAdmin;
 socialHooks.closeAdmin = closeAdmin;
 socialHooks.isAdminOpen = () => !av.hidden;
 socialHooks.isAdmin = isAdmin;
-// Opening Friends (or anything that closes it) closes this too.
 const openFriends = socialHooks.open;
 socialHooks.open = (...a) => {
   closeAdmin();
@@ -128,7 +119,6 @@ setInterval(() => {
   if (!av.hidden && location.href !== openedAt) closeAdmin();
 }, 400);
 api.on('pages', (p) => p.active && closeAdmin());
-// The Admin tab shows only for admins; the account arrives (or changes) after the shell is drawn.
 function setAccount(a) {
   const was = isAdmin();
   account = a;
@@ -144,8 +134,6 @@ window.addEventListener('keydown', (e) => {
     render();
   } else closeAdmin();
 });
-
-// ---- drawing
 
 const TABS = [
   ['overview', 'Overview'],
@@ -181,7 +169,7 @@ async function render(quiet) {
   } catch (e) {
     content = txt('div', 'aempty', `Couldn't load this: ${e?.message || e}`);
   }
-  if (my !== seq) return; // something newer is being drawn
+  if (my !== seq) return;
   if (quiet) {
     av.querySelector('.abody')?.replaceChildren(content);
     return;
@@ -208,7 +196,6 @@ async function overview() {
     tile('Extensions', num(s.extensions), `${num(s.pendingExtensions)} waiting for review`, s.pendingExtensions > 0),
     tile('Banned', num(s.banned), `${num(s.verified)} verified publishers`)
   );
-  // Sign-ups, the last 14 days (today on the right).
   const max = Math.max(1, ...s.signupsByDay);
   const bars = el('div', 'achart');
   s.signupsByDay.forEach((n, i) => {
@@ -231,8 +218,6 @@ async function overview() {
     txt('p', 'anote', `Updated ${new Date(s.at).toLocaleTimeString()}. Refreshes every 30 seconds while open.`)
   );
 }
-
-// ---- People
 
 const FILTERS = [
   ['recent', 'Newest'],
@@ -352,8 +337,6 @@ async function personPage(uid) {
   );
 }
 
-// ---- Reports
-
 async function reports() {
   const [people, lyrics] = await Promise.all([S.call('adminProfileReports').catch(() => null), S.call('adminLyrics')]);
   const box = el('div', '');
@@ -393,8 +376,6 @@ async function reports() {
   box.append(ppl, lyr);
   return box;
 }
-
-// ---- Extensions
 
 async function extensions() {
   const q = await S.call('adminQueue');

@@ -1,13 +1,3 @@
-/* nymori shell styles (inside a shadow root).
-   Colors come from the theme's --cw-* variables, which inherit through the shadow boundary.
-   Extra knobs a theme can set on :root:
-     --cw-radius        corner radius of cards and the floating player   (default 14px)
-     --cw-glass         background of glassy surfaces                     (default: surface at 82%)
-     --cw-blur          backdrop blur for glassy surfaces                  (default 18px)
-     --cw-accent-2      second gradient stop for the play button / progress
-     --cw-font          UI font
-   And with ::part(): #cw-shell::part(top | side | player | art | progress | nav-item | now-playing | search | tabs) */
-
 :host { all: initial; }
 * { box-sizing: border-box; }
 
@@ -62,7 +52,6 @@ svg { width: 20px; height: 20px; fill: currentColor; flex: none; display: block;
   background: url(data:image/png;base64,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) center / cover no-repeat;
 }
 
-/* ---------------------------------------------------------------- top bar */
 .top {
   display: flex; align-items: center; gap: 6px; padding: 0 0 0 14px;
   -webkit-app-region: drag; user-select: none;
@@ -98,7 +87,6 @@ svg { width: 20px; height: 20px; fill: currentColor; flex: none; display: block;
 .update svg { width: 16px; height: 16px; }
 @keyframes cw-pop { from { transform: scale(.6); opacity: 0; } }
 
-/* ---------------------------------------------------------------- sidebar */
 .side { display: flex; flex-direction: column; gap: 4px; padding: 14px 12px; user-select: none; overflow: hidden; }
 .side .brand { padding: 4px 8px 14px; -webkit-app-region: drag; }
 .nav { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; flex: 1; scrollbar-width: none; }
@@ -114,7 +102,6 @@ svg { width: 20px; height: 20px; fill: currentColor; flex: none; display: block;
 .item .letter { width: 20px; text-align: center; font-size: 14px; }
 .lbl { overflow: hidden; text-overflow: ellipsis; }
 
-/* The top bar's "More" menu (extension pages) */
 .item.more.open { color: var(--tx); background: color-mix(in srgb, var(--tx) 10%, transparent); }
 .menu {
   position: fixed; z-index: 30; min-width: 220px; max-width: 240px; max-height: 60vh; overflow-y: auto; padding: 6px;
@@ -136,7 +123,6 @@ svg { width: 20px; height: 20px; fill: currentColor; flex: none; display: block;
 .user .signin { color: var(--at); background: var(--ac); justify-content: center; }
 .user .signin:hover { background: var(--ac); filter: brightness(1.08); }
 
-/* ---------------------------------------------------------------- player */
 .player { display: grid; align-items: center; user-select: none; }
 .player .idle { display: none; color: var(--mu); font-weight: 600; }
 .player.empty > :not(.idle) { visibility: hidden; }
@@ -165,8 +151,6 @@ svg { width: 20px; height: 20px; fill: currentColor; flex: none; display: block;
 .bar { position: relative; flex: 1; height: 16px; cursor: pointer; display: flex; align-items: center; touch-action: none; }
 .rail { position: relative; width: 100%; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--tx) 14%, transparent); overflow: hidden; transition: height .12s; }
 .fill { position: absolute; inset: 0; transform-origin: left; transform: scaleX(0); background: linear-gradient(90deg, var(--ac), var(--ac2)); border-radius: inherit; }
-/* The knob rides a full-width track that slides with transform (not `left`): moving it then
-   costs no page layout, which matters because it moves several times a second, every frame. */
 .knob-track { position: absolute; inset: 0; pointer-events: none; transform: translateX(0); }
 .knob {
   position: absolute; top: 50%; left: 0; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
@@ -183,7 +167,6 @@ input.vol {
 input.vol:hover { background: linear-gradient(90deg, var(--ac) var(--v, 100%), color-mix(in srgb, var(--tx) 14%, transparent) var(--v, 100%)); }
 input.vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); }
 
-/* ---------------------------------------------------------------- full-screen now playing */
 .full {
   inset: 0; z-index: 10; display: grid; place-items: center; overflow: hidden;
   background: var(--bg); opacity: 0; visibility: hidden; transform: scale(1.02);
@@ -216,8 +199,6 @@ input.vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height:
 .finfo .ib.toggle.on, .finfo .ib.like.on { color: var(--ac); }
 .frow { display: flex; gap: 6px; }
 .fmain { display: flex; align-items: center; gap: 56px; flex: 1; min-width: 0; }
-/* The cover. In lyrics mode it becomes a vinyl record: the artwork fills the whole disc, with
-   grooves, a sheen and a spindle hole laid over it, and it spins while music plays. */
 .disc {
   position: relative; flex: none; overflow: hidden; isolation: isolate;
   width: min(42vw, 62vh, 460px); aspect-ratio: 1; border-radius: calc(var(--rd) * 1.4);
@@ -228,20 +209,17 @@ input.vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height:
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1;
   opacity: 0; transition: opacity .5s .15s;
 }
-/* grooves + a darker rim */
 .disc::before {
   background:
     radial-gradient(circle, transparent 0 46%, rgba(0, 0, 0, .28) 70%, rgba(0, 0, 0, .55) 100%),
     repeating-radial-gradient(circle, rgba(0, 0, 0, .16) 0 1px, transparent 1px 3px);
 }
-/* light sheen + spindle hole */
 .disc::after {
   background:
     radial-gradient(circle, #0c0c0c 0 3.4%, rgba(255, 255, 255, .5) 3.6% 4.2%, rgba(0, 0, 0, .35) 4.4% 15%, transparent 15.4%),
     conic-gradient(from 25deg, transparent 0 10%, rgba(255, 255, 255, .14) 16%, transparent 24% 60%, rgba(255, 255, 255, .09) 66%, transparent 74%);
 }
 
-/* ---------------------------------------------------------------- lyrics mode (NetEase-style) */
 .flyr { display: none; }
 .lyrreport {
   position: absolute; right: 0; bottom: 6px; z-index: 2; font-size: 12px; color: rgba(255, 255, 255, .55);
@@ -309,8 +287,6 @@ input.vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height:
   .full.lyrics-on .fmain { display: none; }
 }
 
-/* ================================================================ DOCK
-   Sidebar on the left, top bar beside it, full-width player along the bottom. */
 .app[data-layout="dock"] .top { left: var(--cw-left); right: 0; top: 0; height: var(--cw-top); background: var(--bg); }
 .app[data-layout="dock"] .top .brand { display: none; }
 .app[data-layout="dock"] .side { left: 0; top: 0; bottom: var(--cw-bottom); width: var(--cw-left); background: var(--sf); border-right: 1px solid var(--bd); }
@@ -321,8 +297,6 @@ input.vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height:
 }
 .app[data-layout="dock"] .ctrls .ib.play { width: 38px; height: 38px; }
 
-/* ================================================================ FLOAT
-   No sidebar: tabs in the top bar and a floating glass player pill. */
 .app[data-layout="float"] .side { display: none; }
 .app[data-layout="float"] .top {
   left: 0; right: 0; top: 0; height: var(--cw-top); padding-left: 18px; gap: 10px;
@@ -354,8 +328,6 @@ input.vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height:
 .app[data-layout="float"] .art { width: 56px; height: 56px; border-radius: calc(var(--rd) + 2px); }
 .app[data-layout="float"] input.vol { width: 80px; }
 
-/* ================================================================ PANEL
-   Icon rail on the left, now-playing panel on the right. */
 .app[data-layout="panel"] .top { left: var(--cw-left); right: 0; top: 0; height: var(--cw-top); background: var(--bg); padding-left: 10px; }
 .app[data-layout="panel"] .top .brand { display: none; }
 .app[data-layout="panel"] .side {
@@ -395,7 +367,6 @@ input.vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height:
 .app[data-layout="panel"] input.vol { width: 130px; }
 .app[data-layout="panel"] .player.empty .idle { top: 40%; }
 
-/* ---------------------------------------------------------------- narrow windows */
 @media (max-width: 1100px) {
   .app[data-layout="dock"] .player { grid-template-columns: minmax(150px, 1fr) minmax(260px, 2fr) auto; gap: 14px; }
   .app[data-layout="dock"] input.vol, .app[data-layout="float"] input.vol { display: none; }
@@ -407,10 +378,6 @@ input.vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height:
   * { transition: none !important; }
 }
 
-/* The progress bar steps 4 times a second without a sliding animation: an animation restarted
-   that often never stops, so the window would redraw nonstop while music plays (8% CPU vs 1%). */
-
-/* ---------------------------------------------------------------- search suggestions */
 .search { position: relative; }
 .suggest {
   position: absolute; top: calc(100% + 8px); left: 0; width: max(100%, 380px); max-height: min(560px, 75vh); overflow: auto;
@@ -434,12 +401,8 @@ input.vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height:
 .sg-empty, .sg-foot { padding: 10px; font-size: 12px; color: var(--mu); }
 .sg-foot { border-top: 1px solid var(--bd); margin-top: 4px; padding: 8px 10px 4px; }
 
-/* ---------------------------------------------------------------- motion
-   One easing for everything, short one-shot animations, and only transform/opacity: cheap to draw,
-   and nothing keeps running once it's done. */
 .app { --ease: cubic-bezier(.2, .8, .2, 1); }
 
-/* Top bar tabs: the highlight slides to the tab you picked. */
 .app[data-layout="float"] .tabs { position: relative; }
 .app[data-layout="float"] .tabs .item { position: relative; z-index: 1; transition: color .25s var(--ease); }
 .app[data-layout="float"] .tabs .item.active { background: transparent; }
@@ -451,25 +414,20 @@ input.vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height:
 .app[data-layout="float"] .tabpill.on { opacity: 1; }
 .app[data-layout="float"] .tabpill.ready { transition: transform .35s var(--ease), width .35s var(--ease), opacity .2s; }
 
-/* A new song's cover fades in. */
 img.fresh { animation: cw-fresh .45s var(--ease); }
 @keyframes cw-fresh { from { opacity: 0; transform: scale(.94); } }
 
-/* Play / pause: a small bounce. */
 .ib.pop { animation: cw-bounce .32s var(--ease); }
 @keyframes cw-bounce { 40% { transform: scale(.86); } 70% { transform: scale(1.06); } }
 
-/* Menus and the search suggestions open with a short drop. */
 .suggest:not([hidden]) { animation: cw-drop .18s var(--ease); transform-origin: top center; }
 @keyframes cw-drop { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
 
-/* Hover: rows and buttons ease instead of snapping. */
 .sg-row { transition: background .15s var(--ease); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
-/* Settings → Performance: effects and animations off. */
 .app.no-fx { --glass: var(--sf); --blur: 0px; }
 .app.no-fx *, .app.no-fx *::before, .app.no-fx *::after { backdrop-filter: none !important; }
 .app.no-anim *, .app.no-anim *::before, .app.no-anim *::after { animation: none !important; transition: none !important; }

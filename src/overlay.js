@@ -1,9 +1,3 @@
-// The now-playing overlay: a small see-through widget that stays on top of everything (games in
-// windowed fullscreen too), for keeping an eye on the music or showing it on a stream.
-//
-// Unlocked, you drag it anywhere. Locked, clicks go through it to whatever is underneath, except
-// on its buttons (the page tells us when the mouse is over one). Ctrl+Shift+M shows and hides it
-// from anywhere. Its look and position are kept in settings.json under "overlay".
 const { BrowserWindow, globalShortcut, screen, ipcMain } = require('electron');
 const path = require('path');
 const store = require('./store');
@@ -14,9 +8,9 @@ const PARTS = ['cover', 'title', 'progress', 'controls', 'lyric'];
 const DEFAULTS = {
   enabled: false,
   style: 'card',
-  scale: 1, // 0.7 – 1.6
-  opacity: 0.9, // of the background, 0.2 – 1
-  radius: 16, // px, 0 – 32
+  scale: 1,
+  opacity: 0.9,
+  radius: 16,
   show: { cover: true, title: true, progress: true, controls: true, lyric: false },
   locked: false,
   shortcut: true,
@@ -33,7 +27,6 @@ function settings() {
   return { ...DEFAULTS, ...s, show: { ...DEFAULTS.show, ...(s.show || {}) } };
 }
 
-// Only known keys, in range. Anything else in `patch` is ignored.
 function clean(patch, cur) {
   const out = { ...cur, show: { ...cur.show } };
   const num = (v, lo, hi) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : undefined);
@@ -49,7 +42,6 @@ function clean(patch, cur) {
   return out;
 }
 
-// Somewhere on a screen that exists: the saved spot, or the top-right of the main screen.
 function place(s, w, h) {
   const area = (s.x != null ? screen.getDisplayNearestPoint({ x: s.x, y: s.y }) : screen.getPrimaryDisplay()).workArea;
   const x = s.x != null ? s.x : area.x + area.width - w - 24;
@@ -75,7 +67,7 @@ function open() {
     fullscreenable: false,
     skipTaskbar: true,
     hasShadow: false,
-    focusable: false, // never takes the keyboard from a game
+    focusable: false,
     alwaysOnTop: true,
     show: false,
     title: 'nymori overlay',
@@ -112,14 +104,13 @@ function apply() {
       win.setPosition(...Object.values(place(s, w, h)));
     }
   }
-  onChanged(s); // the overlay page and Settings redraw
+  onChanged(s);
   onLyricsWanted(s.enabled && s.show.lyric);
   registerShortcut(s);
 }
 
 let registered = false;
 function registerShortcut(s) {
-  // Settings > Shortcuts can turn every shortcut off, this one included.
   const want = s.shortcut && store.get('shortcutsEnabled') !== false;
   if (want && !registered) registered = globalShortcut.register(SHORTCUT, toggle);
   else if (!want && registered) {
@@ -138,7 +129,6 @@ const toggle = () => set({ enabled: !settings().enabled });
 
 ipcMain.handle('overlay:get', () => settings());
 ipcMain.handle('overlay:set', (_e, patch) => set(patch));
-// The overlay page: its size after drawing, and whether the mouse is over one of its buttons.
 ipcMain.on('overlay:size', (e, w, h) => {
   if (!win || e.sender !== win.webContents) return;
   w = Math.round(Math.min(1200, Math.max(40, Number(w) || 0)));
@@ -147,7 +137,6 @@ ipcMain.on('overlay:size', (e, w, h) => {
   if (cw === w && ch === h) return;
   const [x, y] = win.getPosition();
   win.setContentSize(w, h);
-  // Never moved: stay in the top-right corner as it changes size. Otherwise keep it on screen.
   const p = settings().x == null ? place(settings(), w, h) : place({ x, y }, w, h);
   if (p.x !== x || p.y !== y) win.setPosition(p.x, p.y);
 });
@@ -162,7 +151,6 @@ module.exports = {
     onChanged = changed || onChanged;
     apply();
   },
-  // Its page gets "np" and theme changes with nymori's other pages (broadcastUi in main.js).
   get webContents() {
     return win && !win.isDestroyed() ? win.webContents : null;
   },

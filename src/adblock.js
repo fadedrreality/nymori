@@ -1,5 +1,3 @@
-// Built-in ad blocker: Ghostery's engine with uBlock/EasyList-style ad lists,
-// plus a few rules aimed at SoundCloud's audio and display ads.
 const { app } = require('electron');
 const fs = require('fs');
 const path = require('path');

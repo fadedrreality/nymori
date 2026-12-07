@@ -1,29 +1,16 @@
-// Music Video: watch the official video of the song you're playing.
-//
-// The Video page looks the song up through nymori's server (which searches YouTube once per
-// song and remembers the answer for everyone) and plays it in YouTube's own player. While the video
-// plays, SoundCloud pauses; it picks up again when the video ends or you leave the page. Starting
-// SoundCloud again pauses the video.
-//
-// YouTube's player has its own sound, so its volume follows nymori's: the player starts muted
-// and only unmutes once it's been turned down to match, and moving nymori's volume (slider,
-// wheel, shortcuts, mute) changes the video's too.
 const API = 'https://cloudwave-api.cloudwave-app.workers.dev';
 const YT = 'https://www.youtube-nocookie.com';
 
-const found = new Map(); // track url -> { id, title, channel } | null
+const found = new Map();
 
-// How loud nymori is right now, as a YouTube volume (0–100, linear like an <audio> element);
-// 0 means muted.
 function volume() {
   let v = nymori.player.getVolume?.();
   if (!v) {
-    // Older nymori: only the 1% slider's position is known.
     const level = parseFloat(localStorage.getItem('cw-volume'));
     v = { gain: level >= 0 && level <= 1 ? level ** 3 : 0.1 };
   }
   const pct = Math.max(0, Math.min(1, v.gain)) * 100;
-  return pct < 0.5 ? 0 : Math.max(1, Math.round(pct)); // YouTube takes whole numbers, 1 at the least
+  return pct < 0.5 ? 0 : Math.max(1, Math.round(pct));
 }
 
 async function lookup(track) {
@@ -64,7 +51,7 @@ nymori.registerPage({
     const note = root.querySelector('.note');
     let iframe = null;
     let videoPlaying = false;
-    let pausedSoundCloud = false; // we paused it, so we resume it
+    let pausedSoundCloud = false;
     let shownFor = '';
     let alive = true;
 
@@ -78,10 +65,9 @@ nymori.registerPage({
     };
     const post = (data) => iframe?.contentWindow?.postMessage(JSON.stringify(data), YT);
     const command = (func, ...args) => post({ event: 'command', func, args });
-    let ready = false; // YouTube's player can take commands
+    let ready = false;
     let wantPlay = false;
     let sentVolume = -1;
-    // Match nymori's volume.
     function syncVolume() {
       if (!ready) return;
       const v = volume();
@@ -120,7 +106,6 @@ nymori.registerPage({
       wantPlay = autoplay;
       iframe.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
       iframe.allowFullscreen = true;
-      // Muted until it's been set to nymori's volume (see onReady below): no blast of sound first.
       const q = new URLSearchParams({ enablejsapi: '1', rel: '0', playsinline: '1', mute: '1', autoplay: '0', origin: location.origin });
       iframe.src = `${YT}/embed/${encodeURIComponent(v.id)}?${q}`;
       iframe.onload = () => post({ event: 'listening', id: 1, channel: 'widget' });
@@ -131,7 +116,6 @@ nymori.registerPage({
       vt.append(b, ` · ${v.channel || ''}`);
     }
 
-    // The YouTube player reports its state by postMessage.
     function onMessage(e) {
       if (e.origin !== YT || !iframe || e.source !== iframe.contentWindow) return;
       let d;
@@ -140,7 +124,6 @@ nymori.registerPage({
       } catch {
         return;
       }
-      // onReady, or the first status report if that was missed: the player takes commands now.
       if (!ready && (d.event === 'onReady' || d.event === 'initialDelivery' || d.event === 'infoDelivery')) {
         ready = true;
         syncVolume();
@@ -149,7 +132,6 @@ nymori.registerPage({
       }
       const s = d.event === 'onStateChange' ? d.info : d.event === 'infoDelivery' ? d.info?.playerState : undefined;
       if (s === 1) {
-        // playing: SoundCloud steps aside
         videoPlaying = true;
         if (nymori.player.getState()?.playing) {
           nymori.player.pause();
@@ -158,20 +140,17 @@ nymori.registerPage({
       } else if (s === 2) {
         videoPlaying = false;
       } else if (s === 0) {
-        videoPlaying = false; // ended
+        videoPlaying = false;
         resumeSoundCloud();
       }
     }
     window.addEventListener('message', onMessage);
 
-    // SoundCloud started again (you pressed play, or the next track began): pause the video.
     const offPlay = nymori.on('play', () => {
       if (videoPlaying) post({ event: 'command', func: 'pauseVideo', args: [] });
       pausedSoundCloud = false;
     });
-    // New song: show its video, without starting it.
     const offTrack = nymori.on('track', () => show(false));
-    // nymori's volume moved: so does the video's.
     const offVolume = nymori.on('volume', syncVolume);
     const volTimer = nymori.player.getVolume ? 0 : setInterval(syncVolume, 500);
 

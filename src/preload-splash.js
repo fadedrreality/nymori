@@ -1,4 +1,3 @@
-// Preload for the launch splash: just receives status lines from the updater.
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('splash', {

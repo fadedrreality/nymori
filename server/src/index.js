@@ -1,15 +1,3 @@
-// nymori server (Cloudflare Worker + D1).
-//
-// Sign-in: "Sign in with Discord" in the app opens the browser. Discord sends the browser back
-// here, and this server sends it on to a one-time local address on the user's own PC
-// (http://127.0.0.1:<port>), where nymori is waiting. The app proves it started the sign-in
-// (PKCE: it holds the secret "verifier" behind the "challenge" it sent) and gets a session token.
-// Someone who tricks another person into opening a sign-in link gets nothing: the code is
-// delivered to the victim's own PC, and it only works with the verifier.
-//
-// Everything else uses that session token: backups and the extension marketplace. Extensions
-// that people publish wait in a review queue until an admin (ADMIN_IDS) approves them.
-
 const LOGIN_TTL = 10 * 60 * 1000;
 const SESSION_TTL = 180 * 24 * 3600 * 1000;
 const MAX_BACKUP = 512 * 1024;
@@ -17,7 +5,6 @@ const MAX_EXT_BYTES = 512 * 1024;
 const MAX_EXT_FILES = 30;
 const PUBLISHES_PER_DAY = 20;
 const REPORTS_TO_HIDE = 5;
-// Ids that would clash with nymori's own extensions.
 const RESERVED = new Set([
   'clean-ui', 'lyrics', 'sleep-timer', 'stats', 'track-notifications',
   'speed', 'artist-blocker', 'share-timestamp', 'hide-reposts', 'ambient-art', 'music-video', 'nymori',
@@ -32,8 +19,6 @@ class HttpError extends Error {
 const fail = (status, message) => {
   throw new HttpError(status, message);
 };
-
-// ---------------------------------------------------------------- helpers
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -75,7 +60,6 @@ async function body(request, max = 1024 * 1024) {
   }
 }
 
-// Who is asking, for per-address limits (hashed, never stored as is).
 const ipKey = async (request) => hex(await sha256(request.headers.get('CF-Connecting-IP') || 'unknown')).slice(0, 16);
 
 const admins = (env) => new Set(String(env.ADMIN_IDS || '').split(',').map((s) => s.trim()).filter(Boolean));
@@ -97,18 +81,14 @@ async function auth(request, env, { optional = false } = {}) {
   if (!m) return optional ? null : fail(401, 'Sign in first');
   const hash = hex(await sha256(m[1]));
   const row = await env.DB.prepare(
-    // The session's own date (users has a `created` column too, which u.* would put over it).
     'SELECT u.*, s.created AS session_created FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?'
   ).bind(hash).first();
   if (!row || Date.now() - row.session_created > SESSION_TTL) return optional ? null : fail(401, 'Your session expired. Sign in again.');
   if (row.banned) fail(403, 'This account is banned from nymori online features');
-  // At most once a minute: listening along asks every few seconds, and each write counts.
   const now = Date.now();
   await env.DB.prepare('UPDATE sessions SET last_used = ? WHERE token_hash = ? AND last_used < ?').bind(now, hash, now - 60 * 1000).run();
   return { user: row, tokenHash: hash, admin: admins(env).has(row.id) };
 }
-
-// ---------------------------------------------------------------- sign-in
 
 async function authStart(url, request, env) {
   if (await limited(env, `login:${await ipKey(request)}`, 30, 3600 * 1000)) return page('Too many sign-ins', 'Try again in a bit.', 429);
@@ -154,7 +134,7 @@ async function authCallback(url, env) {
   const { access_token } = await tokenRes.json();
   const meRes = await fetch('https://discord.com/api/users/@me', { headers: { Authorization: `Bearer ${access_token}` } });
   if (!meRes.ok) return page('Discord sign-in failed', 'Try again from nymori.', 502);
-  const me = await meRes.json(); // we only keep id, names and avatar; the Discord token is dropped here
+  const me = await meRes.json();
 
   await env.DB.prepare(
     `INSERT INTO users (id, username, display_name, avatar, created) VALUES (?, ?, ?, ?, ?)
@@ -163,8 +143,6 @@ async function authCallback(url, env) {
 
   const oneTime = randomHex(32);
   await env.DB.prepare('UPDATE logins SET user_id = ?, code = ? WHERE state = ?').bind(me.id, oneTime, state).run();
-  // Hand the one-time code to the nymori app waiting on this PC. (The path is one apps before 0.9.0
-  // insist on; newer ones only check the state.)
   return Response.redirect(`http://127.0.0.1:${login.port}/cloudwave-auth?state=${state}&code=${oneTime}`, 302);
 }
 
@@ -183,8 +161,6 @@ async function authToken(request, env) {
   return json({ token, user: publicUser(user, env) });
 }
 
-// ---------------------------------------------------------------- extensions
-
 const EXT_COLUMNS = 'e.id, e.name, e.description, e.version, e.status, e.note, e.installs, e.created, e.updated, e.owner_id, e.network';
 const USER_COLUMNS = 'u.username, u.display_name, u.avatar, u.verified';
 
@@ -200,13 +176,12 @@ function listItem(r, env) {
     updated: r.updated,
     author: r.username ? publicUser({ id: r.owner_id, username: r.username, display_name: r.display_name, avatar: r.avatar }, env).name : '',
     authorId: r.owner_id,
-    verified: !!r.verified, // a publisher the nymori team has checked
-    network: parseHosts(r.network), // the only sites it can send data to (enforced by the app)
+    verified: !!r.verified,
+    network: parseHosts(r.network),
     reports: r.reports ?? undefined,
   };
 }
 
-// manifest "network": hostnames the extension may fetch from. The app enforces the same list.
 function cleanHosts(list) {
   if (list === undefined) return [];
   if (!Array.isArray(list) || list.length > 10) fail(400, '"network" must be a list of up to 10 hostnames, like ["lrclib.net"]');
@@ -258,7 +233,6 @@ async function publish(request, env) {
   const existing = await env.DB.prepare('SELECT owner_id FROM extensions WHERE id = ?').bind(id).first();
   if (existing && existing.owner_id !== me.user.id) fail(409, 'Someone else already published an extension with this id. Change "id" in your manifest.');
 
-  // Every new version is reviewed again (admins' own are approved right away).
   const status = me.admin ? 'approved' : 'pending';
   const now = Date.now();
   const cleanManifest = { ...manifest, id, name, network };
@@ -287,7 +261,6 @@ async function getExtension(request, env, id, { count }) {
   const row = await env.DB.prepare('SELECT e.*, u.verified FROM extensions e JOIN users u ON u.id = e.owner_id WHERE e.id = ?').bind(id).first();
   const mayPreview = me && (me.admin || me.user.id === row?.owner_id);
   if (!row || (row.status !== 'approved' && !mayPreview)) fail(404, 'Extension not found');
-  // An install counts once per person (or address) a day, so the number can't be pumped up.
   if (count && row.status === 'approved' && !(await limited(env, `install:${id}:${me?.user.id || (await ipKey(request))}`, 1, 24 * 3600 * 1000))) await env.DB.prepare('UPDATE extensions SET installs = installs + 1 WHERE id = ?').bind(id).run();
   const { manifest, files } = JSON.parse(row.files);
   return json({ id, version: row.version, status: row.status, verified: !!row.verified, network: parseHosts(row.network), manifest, files });
@@ -321,12 +294,9 @@ async function report(request, env, id) {
   if (!row) fail(404, 'Extension not found');
   await env.DB.prepare('INSERT OR REPLACE INTO reports (ext_id, user_id, reason, created) VALUES (?, ?, ?, ?)').bind(id, me.user.id, text, Date.now()).run();
   const { n } = await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE ext_id = ?').bind(id).first();
-  // Enough reports: hide it until an admin looks again.
   if (n >= REPORTS_TO_HIDE) await env.DB.prepare("UPDATE extensions SET status = 'pending' WHERE id = ?").bind(id).run();
   return json({ ok: true });
 }
-
-// ---------------------------------------------------------------- admin
 
 async function adminQueue(request, env) {
   const me = await auth(request, env);
@@ -357,7 +327,6 @@ async function adminDecide(request, env, id, decision) {
   return json({ ok: true, status });
 }
 
-// Mark a publisher as verified (or not). Their extensions show a "Verified" badge in the app.
 async function adminVerify(request, env, id, verified) {
   const me = await auth(request, env);
   if (!me.admin) fail(403, 'Admins only');
@@ -366,24 +335,16 @@ async function adminVerify(request, env, id, verified) {
   return json({ ok: true, verified });
 }
 
-// ---------------------------------------------------------------- profiles and friends
-// Everyone signed in to nymori has a profile: Discord name and avatar, a bio, a banner (a
-// preset gradient, a favorite song's artwork or a picture they upload), favorite songs and
-// monthly listening stats. Profiles are public to nymori users unless set to private (friends
-// only). Friends see what each other is playing, unless someone turns that off. Only SoundCloud
-// links, SoundCloud artwork and banners kept here are accepted, so profiles can't point anywhere
-// else or load pictures from other hosts.
-
 const BANNERS = new Set(['aurora', 'sunset', 'ocean', 'forest', 'candy', 'ember', 'violet', 'mono']);
 const MAX_FAVORITES = 12;
 const MAX_FRIENDS = 300;
 const FRIEND_REQUESTS_PER_DAY = 40;
-const LIVE_MS = 6 * 60 * 1000; // presence older than this means they stopped or closed nymori
-const LISTENER_MS = 15 * 1000; // someone listening along asks at least this often while they do
+const LIVE_MS = 6 * 60 * 1000;
+const LISTENER_MS = 15 * 1000;
 const MAX_BIO = 300;
-const MAX_BANNER = 600 * 1024; // the app sends a 1500×500 WebP or JPEG, well under this
+const MAX_BANNER = 600 * 1024;
 const BANNER_UPLOADS_PER_DAY = 20;
-let origin = ''; // this server's own address, for links to uploaded banners
+let origin = '';
 
 const isTrackUrl = (u) => /^https:\/\/soundcloud\.com\/[^\s"'<>]{1,250}$/.test(u);
 const isArtwork = (u) => /^https:\/\/i\d*\.sndcdn\.com\/[\w.\-/]{1,200}$/.test(u);
@@ -391,7 +352,6 @@ const line = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').t
 const userId = (id) => (/^\d{5,25}$/.test(String(id)) ? String(id) : fail(404, 'No such person'));
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 
-// A track sent by the app: { url, title, artist, artwork, duration } or null if it isn't valid.
 function trackIn(t) {
   if (!t || typeof t !== 'object') return null;
   const url = line(t.url, 300).replace(/[?#].*$/, '');
@@ -407,7 +367,6 @@ function trackIn(t) {
   };
 }
 
-// How `me` and `other` are connected: self | friends | outgoing (me asked) | incoming | none.
 async function relation(env, me, other) {
   if (me === other) return 'self';
   const r = await env.DB.prepare('SELECT from_id, accepted FROM friends WHERE (from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)')
@@ -417,7 +376,6 @@ async function relation(env, me, other) {
   return r.from_id === me ? 'outgoing' : 'incoming';
 }
 
-// Where an uploaded banner is served. The version makes a new upload a new address.
 const bannerUrl = (id, ver) => (ver ? `${origin}/banners/${id}/${ver}` : '');
 
 function settingsOut(r) {
@@ -439,7 +397,6 @@ const presenceOut = (r) =>
     ? { url: r.url, title: r.title, artist: r.artist, artwork: r.artwork, playing: !!r.playing, since: r.updated }
     : null;
 
-// How many friends are listening along with this person right now.
 async function listenerCount(env, hostId) {
   const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM listeners WHERE host_id = ? AND seen > ?').bind(hostId, Date.now() - LISTENER_MS).first();
   return r?.n || 0;
@@ -497,8 +454,6 @@ async function saveProfile(request, env) {
   return getProfile(env, me.user.id, me.user.id);
 }
 
-// Banner pictures people upload. The app crops and shrinks them first; here only JPEG, PNG and
-// WebP files under MAX_BANNER are kept, and they're served back as plain images.
 function imageType(bytes) {
   const at = (i, ...v) => v.every((x, j) => bytes[i + j] === x);
   if (at(0, 0xff, 0xd8, 0xff)) return 'image/jpeg';
@@ -576,7 +531,6 @@ async function saveFavorites(request, env) {
   return json({ favorites: list.map(({ duration, ...t }) => t) });
 }
 
-// Everyone `me` is connected to, with their friendship row and what they're playing.
 async function connections(env, me) {
   const { results } = await env.DB.prepare(
     `SELECT f.from_id, f.to_id, f.accepted, f.created AS since, u.id, u.username, u.display_name, u.avatar,
@@ -600,7 +554,6 @@ async function listFriends(request, env) {
     else if (r.to_id === me.user.id) incoming.push({ ...person(r, env), since: r.since });
     else outgoing.push({ ...person(r, env), since: r.since });
   }
-  // Playing now first, then paused, then by name.
   const rank = (f) => (f.nowPlaying ? (f.nowPlaying.playing ? 0 : 1) : 2);
   friends.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
   return json({ friends, incoming, outgoing });
@@ -646,11 +599,9 @@ async function removeFriend(request, env, id) {
   return json({ relation: 'none' });
 }
 
-// The app says what's playing: { track, playing } (track null = stopped / closed).
 async function setPresence(request, env) {
   const me = await auth(request, env);
   const b = await body(request, 4096);
-  // While friends listen along, the app sends every play, pause, seek and skip.
   if (await limited(env, `presence:${me.user.id}`, 300, 600 * 1000)) fail(429, 'Slow down');
   const p = await env.DB.prepare('SELECT share_activity FROM profiles WHERE user_id = ?').bind(me.user.id).first();
   const t = trackIn(b.track);
@@ -664,11 +615,6 @@ async function setPresence(request, env) {
   return json({ shared: true, listeners: await listenerCount(env, me.user.id) });
 }
 
-// ---------------------------------------------------------------- listening along
-// A friend's app asks every few seconds what its host is playing, and where in the track, then
-// plays the same thing at the same point on its own SoundCloud account. Only between friends,
-// and only while the host shares what they're listening to. Asking also counts you as a
-// listener (the host sees how many); stopping, or not asking for LISTENER_MS, ends it.
 async function listenAlong(request, env, hostId) {
   const me = await auth(request, env);
   if ((await relation(env, me.user.id, hostId)) !== 'friends') fail(403, 'You can listen along with friends only');
@@ -681,7 +627,6 @@ async function listenAlong(request, env, hostId) {
     await env.DB.prepare('DELETE FROM listeners WHERE host_id = ? AND user_id = ?').bind(hostId, me.user.id).run();
     return json({ live: false, now });
   }
-  // Written at most every 10 seconds: enough for the host's count, fewer writes.
   await env.DB.prepare(
     `INSERT INTO listeners (host_id, user_id, seen) VALUES (?, ?, ?)
      ON CONFLICT(host_id, user_id) DO UPDATE SET seen = excluded.seen WHERE listeners.seen < excluded.seen - 10000`
@@ -691,7 +636,7 @@ async function listenAlong(request, env, hostId) {
     now,
     track: { url: row.url, title: row.title, artist: row.artist, artwork: row.artwork, duration: row.duration || 0 },
     playing: !!row.playing,
-    position: row.position || 0, // seconds, as of `at`
+    position: row.position || 0,
     at: row.updated,
     listeners: await listenerCount(env, hostId),
   });
@@ -703,7 +648,6 @@ async function stopListening(request, env, hostId) {
   return json({ ok: true });
 }
 
-// One listen (the app sends it after 30 seconds of a track): counts toward this month's stats.
 async function addPlay(request, env) {
   const me = await auth(request, env);
   const t = trackIn((await body(request, 4096)).track);
@@ -738,9 +682,6 @@ async function adminProfileReports(request, env) {
   ).all();
   return json(results);
 }
-
-// ---------------------------------------------------------------- admin panel
-// The Admin page in the app: how nymori is doing, finding people, and acting on reports.
 
 async function adminOnly(request, env) {
   const me = await auth(request, env);
@@ -784,7 +725,6 @@ async function adminStats(request, env) {
   return json({ at: now, ...totals.results[0], signupsByDay: perDay, topTracks: top.results });
 }
 
-// Finding people: by name or id, or a list (newest, reported, banned, recently active).
 async function adminUsers(url, request, env) {
   await adminOnly(request, env);
   const q = line(url.searchParams.get('q'), 40);
@@ -847,7 +787,6 @@ async function adminUser(request, env, id) {
   });
 }
 
-// Moderation: clear someone's bio and/or uploaded banner (what reports are usually about).
 async function adminClear(request, env, id) {
   await adminOnly(request, env);
   const { bio, banner } = await body(request, 1024);
@@ -861,7 +800,6 @@ async function adminClear(request, env, id) {
   return json({ ok: true });
 }
 
-// Sign someone out everywhere (their sessions end; they can sign in again unless banned).
 async function adminSignOut(request, env, id) {
   await adminOnly(request, env);
   const r = await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id).run();
@@ -882,7 +820,6 @@ async function adminDismissLyrics(url, request, env) {
   return json({ ok: true });
 }
 
-// Ban: hides the person everywhere (profile, search, friends' lists) and blocks their sign-in.
 async function adminBan(request, env, id, ban) {
   const me = await auth(request, env);
   if (!me.admin) fail(403, 'Admins only');
@@ -898,14 +835,6 @@ async function adminBan(request, env, id, ban) {
   }
   return json({ ok: true, banned: ban });
 }
-
-// ---------------------------------------------------------------- router
-
-// ---------------------------------------------------------------- linked SoundCloud accounts
-// Someone can link their SoundCloud account to their nymori profile, so nymori shows a "nymori
-// profile" button on their SoundCloud page. To prove the account is theirs, they put a short code
-// in their SoundCloud bio; the server reads their public SoundCloud page and looks for it. After
-// that the code can come out of the bio again. Linking is opt-in and can be hidden or removed.
 
 const SC_CHECKS_PER_HOUR = 12;
 const SC_LOOKUPS_PER_HOUR = 600;
@@ -924,7 +853,6 @@ function scLinkOut(r) {
   };
 }
 
-// The public SoundCloud page of `permalink`: its account id, name and bio (from the data the page carries).
 async function scProfile(permalink) {
   let res;
   try {
@@ -952,7 +880,6 @@ async function scLinkState(request, env) {
   return json(scLinkOut(await env.DB.prepare('SELECT * FROM sc_links WHERE user_id = ?').bind(me.user.id).first()));
 }
 
-// Step 1: which account, and the code to put in its bio.
 async function scLinkStart(request, env) {
   const me = await auth(request, env);
   const permalink = scPermalink((await body(request, 2048)).permalink);
@@ -964,7 +891,6 @@ async function scLinkStart(request, env) {
   return scLinkState(request, env);
 }
 
-// Step 2: is the code in the bio now?
 async function scLinkCheck(request, env) {
   const me = await auth(request, env);
   const row = await env.DB.prepare('SELECT * FROM sc_links WHERE user_id = ?').bind(me.user.id).first();
@@ -974,7 +900,6 @@ async function scLinkCheck(request, env) {
   if (!sc.description.toLowerCase().includes(row.code.toLowerCase())) {
     fail(400, `${row.code} isn’t in the bio of soundcloud.com/${sc.permalink} yet. SoundCloud can take a minute to show a new bio.`);
   }
-  // Whoever proves it now owns it: an older link to the same account goes.
   await env.DB.batch([
     env.DB.prepare('DELETE FROM sc_links WHERE sc_id = ? AND user_id != ?').bind(sc.id, me.user.id),
     env.DB.prepare('UPDATE sc_links SET sc_id = ?, permalink = ?, code = NULL, verified = 1, updated = ? WHERE user_id = ?').bind(sc.id, sc.permalink, Date.now(), me.user.id),
@@ -995,7 +920,6 @@ async function scUnlink(request, env) {
   return json(scLinkOut(null));
 }
 
-// From a SoundCloud page: does this SoundCloud account have a nymori profile?
 async function scLookup(request, env, scId) {
   if (!/^\d{1,20}$/.test(scId)) fail(404, 'No nymori profile');
   const ip = hex(await sha256(request.headers.get('CF-Connecting-IP') || 'unknown')).slice(0, 16);
@@ -1106,11 +1030,6 @@ async function route(request, env) {
   fail(404, 'Not found');
 }
 
-// ---------------------------------------------------------------- lyrics reports
-// POST /lyrics/report { url, title, artist, duration, lrclibId } — someone pressed "Wrong lyrics?"
-// in the full-screen player. Anyone may report (no account needed), a few times an hour.
-// GET /admin/lyrics-reports — the most reported tracks, for admins.
-
 const LYRICS_REPORTS_PER_HOUR = 20;
 
 async function reportLyrics(request, env) {
@@ -1138,18 +1057,10 @@ async function adminLyricsReports(request, env) {
   return json(results);
 }
 
-// ---------------------------------------------------------------- music videos
-// GET /video?artist=…&title=… → { id, title, channel } or { id: null }.
-// Looks up the official music video on YouTube (YouTube Data API, key in the YOUTUBE_API_KEY
-// secret). Every answer is cached for everyone, so each song costs one search, ever (misses are
-// retried after a week). Search is the expensive call (100 of the 10,000 daily quota units), so
-// new lookups are also limited per client.
-
 const VIDEO_HIT_TTL = 30 * 24 * 3600 * 1000;
 const VIDEO_MISS_TTL = 7 * 24 * 3600 * 1000;
 const VIDEO_LOOKUPS_PER_HOUR = 30;
 
-// "Artist - Song (Official Audio) [Free DL]" → { artist, song }
 function cleanTrack(artist, title) {
   let a = String(artist || '').trim();
   let t = String(title || '').trim();
@@ -1176,8 +1087,6 @@ async function limited(env, key, max, windowMs) {
   return row.n > max;
 }
 
-// Pick the most "official" looking result: the artist's own channel or VEVO, "official video" in
-// the title, and the song name actually in it. Lyric videos, covers and live versions lose points.
 function bestVideo(items, artist, song) {
   const na = norm(artist), ns = norm(song);
   let best = null, bestScore = 0;
@@ -1194,7 +1103,7 @@ function bestVideo(items, artist, song) {
       bestScore = score;
     }
   }
-  return bestScore >= 4 ? best : null; // otherwise we're probably not looking at the real video
+  return bestScore >= 4 ? best : null;
 }
 
 async function findVideo(url, request, env) {
@@ -1215,7 +1124,7 @@ async function findVideo(url, request, env) {
     q: `${artist} ${song} official music video`.trim(),
     type: 'video',
     videoEmbeddable: 'true',
-    videoCategoryId: '10', // Music
+    videoCategoryId: '10',
     maxResults: '8',
     key: env.YOUTUBE_API_KEY,
   });

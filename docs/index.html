@@ -32,7 +32,6 @@
   .wrap { width: min(1140px, 100% - 40px); margin: 0 auto; }
   .grad { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
-  /* ---------- background: glow + stars ---------- */
   .sky { position: absolute; inset: 0 0 auto; height: 1100px; overflow: hidden; pointer-events: none; z-index: 0; }
   .blob { position: absolute; border-radius: 50%; filter: blur(100px); opacity: .45; animation: drift 18s ease-in-out infinite alternate; }
   .blob.a { width: 640px; height: 460px; left: 50%; top: 0; margin-left: -520px; background: #6d4bd8; }
@@ -50,7 +49,6 @@
 
   header, main, footer { position: relative; z-index: 1; }
 
-  /* ---------- nav ---------- */
   nav { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; letter-spacing: -.02em; }
   .brand img { width: 32px; height: 32px; border-radius: 9px; }
@@ -60,7 +58,6 @@
   .navlinks a.dl { color: #1a1026; background: var(--grad); font-weight: 650; margin-left: 6px; }
   .navlinks a.dl:hover { filter: brightness(1.08); }
 
-  /* ---------- buttons ---------- */
   .btn {
     display: inline-flex; align-items: center; gap: 10px; padding: 15px 26px; border-radius: 999px;
     font-weight: 650; font-size: 16.5px; transition: transform .15s, box-shadow .15s, background .15s;
@@ -71,7 +68,6 @@
   .btn.ghost { background: #ffffff0f; box-shadow: inset 0 0 0 1px #ffffff1f; }
   .btn.ghost:hover { background: #ffffff1a; }
 
-  /* ---------- hero ---------- */
   .hero { display: grid; grid-template-columns: 1fr 1.15fr; gap: 56px; align-items: center; padding: 56px 0 100px; }
   .pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 8px; border-radius: 999px; font-size: 13.5px; color: var(--mu);
     background: #ffffff0a; box-shadow: inset 0 0 0 1px #ffffff17; }
@@ -83,7 +79,6 @@
   .meta span { display: inline-flex; align-items: center; gap: 6px; }
   .meta svg { width: 15px; height: 15px; color: var(--ac); }
 
-  /* ---------- the app mock-up ---------- */
   .stage { position: relative; perspective: 1600px; }
   .app {
     --a-bg: #0b0b12; --a-sf: #13131f; --a-sf2: #1d1d2b; --a-bd: #262638; --a-tx: #ecebf5; --a-mu: #8f8da8; --a-ac: #8b5cf6;
@@ -136,7 +131,6 @@
   .prog i { display: block; height: 100%; width: 30%; background: var(--a-ac); animation: prog 14s linear infinite; }
   @keyframes prog { from { width: 8%; } to { width: 92%; } }
 
-  /* floating cards around the mock-up */
   .float { position: absolute; z-index: 2; border-radius: 14px; background: #17131fee; backdrop-filter: blur(12px); box-shadow: 0 20px 50px #0009, 0 0 0 1px #ffffff1a; font-size: 12px; animation: bob 6s ease-in-out infinite; }
   @keyframes bob { 50% { transform: translateY(-10px); } }
   .discord { left: -46px; bottom: -34px; padding: 12px 14px; width: 230px; animation-delay: -2s; }
@@ -150,13 +144,11 @@
   .lyric small { display: block; color: var(--mu); font-size: 10px; margin-bottom: 2px; }
   .lyric b { font-size: 13px; }
 
-  /* ---------- sections ---------- */
   section { padding: 50px 0 90px; }
   .kicker { text-align: center; color: var(--ac); font-weight: 650; font-size: 13.5px; text-transform: uppercase; letter-spacing: .12em; margin-bottom: 10px; }
   h2 { font-size: clamp(30px, 4.2vw, 46px); letter-spacing: -.035em; line-height: 1.08; margin: 0 0 14px; text-align: center; }
   .sub { text-align: center; color: var(--mu); margin: 0 auto 48px; max-width: 560px; font-size: 17px; }
 
-  /* bento grid */
   .bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
   .card {
     position: relative; overflow: hidden; grid-column: span 2;
@@ -189,7 +181,6 @@
   .pages i.c { height: auto; flex: 1; background: var(--art); border-radius: 8px; }
   .pages i.s { width: 60%; }
 
-  /* themes */
   .themes { display: grid; grid-template-columns: 1fr 1.25fr; gap: 50px; align-items: center; }
   .themes h2, .themes .kicker, .themes .sub { text-align: left; margin-left: 0; }
   .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
@@ -201,7 +192,6 @@
   .themes .note { color: var(--mu); font-size: 14px; margin-top: 16px; }
   .themes .app { transform: none; }
 
-  /* install steps */
   .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; counter-reset: s; }
   .step { padding: 26px; border-radius: 22px; border: 1px solid var(--bd); background: #ffffff05; }
   .step::before { counter-increment: s; content: counter(s); display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
@@ -209,7 +199,6 @@
   .step h3 { margin: 0 0 6px; font-size: 18px; }
   .step p { margin: 0; color: var(--mu); font-size: 15px; }
 
-  /* FAQ */
   .faq { max-width: 760px; margin: 0 auto; display: grid; gap: 10px; }
   details { border: 1px solid var(--bd); border-radius: 16px; background: #ffffff05; padding: 0 22px; transition: background .2s; }
   details[open] { background: #ffffff09; }
@@ -219,7 +208,6 @@
   details[open] summary::after { transform: rotate(45deg); }
   details p { margin: 0 0 18px; color: var(--mu); }
 
-  /* final call */
   .band { position: relative; overflow: hidden; border: 1px solid var(--bd); border-radius: 30px; padding: 70px 32px; text-align: center;
     background: radial-gradient(90% 130% at 50% 0%, #6d4bd84d, transparent 60%), var(--sf); }
   .band img { width: 84px; height: 84px; border-radius: 22px; box-shadow: 0 20px 60px #7b4fe066; margin-bottom: 8px; }
@@ -229,25 +217,20 @@
   footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   footer a:hover { color: var(--tx); }
 
-  /* appear on scroll (one after another inside a group) */
   .reveal { opacity: 0; transform: translateY(40px) scale(.97); filter: blur(6px);
     transition: opacity .8s, transform .9s cubic-bezier(.2,.7,.2,1), filter .8s; transition-delay: var(--d, 0s); }
   .reveal.in { opacity: 1; transform: none; filter: none; }
   .card.reveal.in:hover { transform: translateY(-3px); transition-delay: 0s; }
 
-  /* scroll progress line */
   .progress { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 10; background: var(--grad); transform-origin: left; transform: scaleX(0); box-shadow: 0 0 12px #b794f6; }
 
-  /* light that follows the mouse over cards */
   .card::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .3s;
     background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), #b794f622, transparent 60%); }
   .card:hover::before { opacity: 1; }
 
-  /* the hero's app picture is moved by script while scrolling */
   .stage .app { will-change: transform; transition: transform .25s ease-out, background .5s; }
   .sky .blob, .float { will-change: transform; }
 
-  /* a moving word strip between sections */
   .marquee { overflow: hidden; padding: 18px 0; border-block: 1px solid var(--bd); background: #ffffff04; mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
   .marquee .track { display: flex; gap: 46px; width: max-content; will-change: transform; }
   .marquee span { font-size: clamp(22px, 3vw, 34px); font-weight: 750; letter-spacing: -.03em; color: #ffffff2a; white-space: nowrap; }
@@ -294,7 +277,6 @@
 </header>
 
 <main>
-  <!-- ======================= hero ======================= -->
   <div class="hero wrap">
     <div>
       <span class="pill"><b id="ver">New</b> Free for Windows 10 and 11</span>
@@ -368,7 +350,6 @@
     <span>Themes</span><span>Lyrics</span><span>Friends</span><span>Equalizer</span><span>Discord status</span><span>Overlay</span><span>Extensions</span><span>No ads</span><span>Listen along</span><span>Stats</span>
   </div></div>
 
-  <!-- ======================= features ======================= -->
   <section id="features" class="wrap">
     <div class="kicker reveal">Features</div>
     <h2 class="reveal">All of SoundCloud.<br><span class="grad">Plus everything it’s missing.</span></h2>
@@ -425,7 +406,6 @@
     </div>
   </section>
 
-  <!-- ======================= themes ======================= -->
   <section id="themes" class="wrap">
     <div class="themes">
       <div class="reveal">
@@ -439,7 +419,6 @@
     </div>
   </section>
 
-  <!-- ======================= install ======================= -->
   <section class="wrap">
     <div class="kicker reveal">Get started</div>
     <h2 class="reveal">Up and running in a minute</h2>
@@ -451,7 +430,6 @@
     </div>
   </section>
 
-  <!-- ======================= FAQ ======================= -->
   <section id="faq" class="wrap">
     <div class="kicker reveal">FAQ</div>
     <h2 class="reveal">Questions</h2>
@@ -466,7 +444,6 @@
     </div>
   </section>
 
-  <!-- ======================= download ======================= -->
   <section class="wrap">
     <div class="band reveal">
       <img src="icon.png" alt="">
@@ -488,7 +465,6 @@
 </footer>
 
 <script>
-  // The waveform in the mock-up: random bars, the played part in the accent color, moving along.
   const wave = document.getElementById('wave');
   const bars = Array.from({ length: 64 }, (_, i) => {
     const s = document.createElement('span');
@@ -501,7 +477,6 @@
   paint();
   if (!still) setInterval(() => { pos = (pos + 1) % (bars.length + 1); paint(); }, 220);
 
-  // Themes: the built-in ones (src: themes/*.css). Clicking one recolors the mock-up.
   const THEMES = [
     ['Midnight', '#0b0b12', '#13131f', '#1d1d2b', '#262638', '#ecebf5', '#8f8da8', '#8b5cf6'],
     ['Aurora', '#070b14', '#0d1322', '#172036', '#223050', '#eaf0ff', '#8d9bbd', '#2dd4bf'],
@@ -513,7 +488,6 @@
   ];
   const mock = document.getElementById('mock');
   const stage = document.getElementById('themeStage');
-  // The themes section gets its own copy of the app, without the floating cards.
   const copy = mock.cloneNode(true);
   copy.removeAttribute('id');
   copy.querySelector('#wave')?.removeAttribute('id');
@@ -540,24 +514,19 @@
     sw.appendChild(b);
   }
   apply(THEMES[0]);
-  // Until someone picks one, the themes take turns.
   let n = 0;
   const cycle = still ? 0 : setInterval(() => apply(THEMES[(n = (n + 1) % THEMES.length)]), 3200);
 
-  // Sections fade in as they scroll into view; things side by side come in one after another.
   document.querySelectorAll('.bento, .steps').forEach((g) => [...g.children].forEach((c, i) => c.style.setProperty('--d', `${(i % 4) * 0.09}s`)));
   const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && (e.target.classList.add('in'), io.unobserve(e.target))), { threshold: 0.12 });
   document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
 
-  // Cards: a soft light follows the mouse.
   document.querySelectorAll('.card').forEach((c) => c.addEventListener('pointermove', (e) => {
     const r = c.getBoundingClientRect();
     c.style.setProperty('--mx', `${e.clientX - r.left}px`);
     c.style.setProperty('--my', `${e.clientY - r.top}px`);
   }));
 
-  // Scrolling: the progress line, the glow drifting slower than the page, the hero's app picture
-  // tilting flat and growing, its floating cards moving at their own speed, and the word strip.
   const bar = document.getElementById('progress');
   const blobs = [...document.querySelectorAll('.blob')];
   const floats = [...document.querySelectorAll('.stage .float')];
@@ -570,7 +539,7 @@
     bar.style.transform = `scaleX(${max > 0 ? y / max : 0})`;
     if (still) return;
     blobs.forEach((b, i) => (b.style.translate = `0 ${y * (0.25 + i * 0.12)}px`));
-    const t = Math.min(1, y / 520); // 0 at the top, 1 once scrolled past the hero
+    const t = Math.min(1, y / 520);
     if (innerWidth > 960) {
       mock.style.transform = `rotateY(${-9 * (1 - t) + mouseX * 4}deg) rotateX(${4 * (1 - t) - mouseY * 3}deg) scale(${1 + t * 0.06}) translateY(${t * -20}px)`;
     }
@@ -580,7 +549,6 @@
   const kick = () => { if (!ticking) { ticking = true; requestAnimationFrame(frame); } };
   addEventListener('scroll', kick, { passive: true });
   addEventListener('resize', kick);
-  // The hero's app picture also leans toward the mouse a little.
   document.querySelector('.stage').addEventListener('pointermove', (e) => {
     const r = e.currentTarget.getBoundingClientRect();
     mouseX = (e.clientX - r.left) / r.width - 0.5;
@@ -590,7 +558,6 @@
   document.querySelector('.stage').addEventListener('pointerleave', () => { mouseX = mouseY = 0; kick(); });
   frame();
 
-  // The latest version, next to the download button.
   fetch('https://api.github.com/repos/fadedrreality/nymori/releases/latest')
     .then((r) => (r.ok ? r.json() : null))
     .then((r) => {

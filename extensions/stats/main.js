@@ -1,7 +1,5 @@
-// Listening stats, recorded locally while nymori plays.
-// A "play" counts once you've listened to 30 seconds of a track (or half of a short one).
 const data = nymori.storage.get('data', { since: Date.now(), seconds: 0, tracks: {}, days: {} });
-let current = null; // { key, listened, counted }
+let current = null;
 let lastTick = 0;
 let dirty = false;
 
@@ -27,7 +25,7 @@ nymori.on('track', (t) => {
 
 nymori.on('state', (s) => {
   const now = Date.now();
-  const delta = Math.min(5, (now - lastTick) / 1000); // ignore gaps (sleep, reloads)
+  const delta = Math.min(5, (now - lastTick) / 1000);
   lastTick = now;
   if (!s || !s.playing || !current) return;
   const rec = data.tracks[current.key];
@@ -44,8 +42,6 @@ nymori.on('state', (s) => {
   }
   dirty = true;
 });
-
-// ------------------------------------------------------------------ page
 
 nymori.addStyle(`
   .cw-st h1 { font-size:28px; margin:0 0 4px; }
@@ -119,7 +115,6 @@ function render(root) {
   }
   box.appendChild(tiles);
 
-  // last 14 days
   box.appendChild(el('h2', null, 'Last 14 days'));
   const bars = el('div', 'bars');
   const days = [...Array(14)].map((_, i) => dayKey(new Date(Date.now() - (13 - i) * 86400000)));

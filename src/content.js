@@ -1,5 +1,3 @@
-// Loads themes (.css) and extensions (folders with manifest.json),
-// both from the app bundle (built-in) and from the user's data folder.
 const { app } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -74,9 +72,7 @@ function readThemesFrom(dir, builtin) {
       description: meta.description || '',
       author: meta.author || '',
       swatch: meta.swatch || '',
-      // Which SoundCloud mode the theme is built on: dark (default), light or system.
       scheme: ['dark', 'light', 'system'].includes(meta.scheme) ? meta.scheme : 'dark',
-      // Which window layout the theme was designed for (Settings → Layout can override it).
       layout: LAYOUTS.includes(meta.layout) ? meta.layout : 'classic',
       builtin,
       css,
@@ -97,7 +93,6 @@ function sanitizeId(id) {
   return String(id || '').toLowerCase().replace(/[^a-z0-9._-]/g, '-').slice(0, 64);
 }
 
-// manifest "network": hostnames an extension may fetch from ("lrclib.net", "*.example.com").
 function cleanHosts(list) {
   if (!Array.isArray(list)) return [];
   return [...new Set(list.map((h) => String(h).trim().toLowerCase()).filter((h) => /^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(h)))].slice(0, 10);
@@ -129,7 +124,7 @@ function readExtensionsFrom(dir, builtin) {
     const resolveInside = (rel) => {
       if (!rel) return null;
       const p = path.resolve(folder, rel);
-      return p.startsWith(folder + path.sep) ? p : null; // no escaping the folder
+      return p.startsWith(folder + path.sep) ? p : null;
     };
     const mainFile = resolveInside(manifest.main);
     const styleFile = resolveInside(manifest.style);
@@ -140,7 +135,7 @@ function readExtensionsFrom(dir, builtin) {
       description: manifest.description || '',
       author: manifest.author || '',
       enabledByDefault: manifest.enabledByDefault !== false,
-      network: cleanHosts(manifest.network), // the only sites nymori.fetch() may reach for it
+      network: cleanHosts(manifest.network),
       main: manifest.main || null,
       builtin,
       js: mainFile ? safeRead(mainFile) : null,
@@ -151,7 +146,6 @@ function readExtensionsFrom(dir, builtin) {
 }
 
 function listExtensions() {
-  // A user extension with the same id replaces the built-in one.
   const map = new Map();
   for (const ext of readExtensionsFrom(BUILTIN.extensions, true)) map.set(ext.id, ext);
   for (const ext of readExtensionsFrom(userDir('extensions'), false)) map.set(ext.id, ext);

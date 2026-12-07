@@ -1,14 +1,3 @@
-// Keeps the SoundCloud login (the oauth_token cookie) off the disk in plain text.
-//
-// Chromium normally saves cookies to an unencrypted database in the profile folder. Electron can
-// encrypt it with a build "fuse", but castlabs refuses to DRM-sign builds with that fuse, so
-// instead:
-//  - the token is stored encrypted with Windows DPAPI (Electron safeStorage): only your Windows
-//    account can decrypt it;
-//  - at launch it's decrypted and handed to SoundCloud as a *session* cookie, which lives in
-//    memory only and is never written to the cookie database;
-//  - whenever SoundCloud sets a new token (signing in, refreshing it), it's moved into the vault
-//    and the on-disk copy is deleted.
 const { app, safeStorage } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -18,15 +7,15 @@ const URL = 'https://soundcloud.com';
 const isScDomain = (d) => /(^|\.)soundcloud\.com$/.test(String(d || '').replace(/^\./, ''));
 
 let ses = null;
-let current = null; // decrypted token
+let current = null;
 let attrs = { secure: true, sameSite: 'no_restriction', httpOnly: false };
-let busy = false; // ignore cookie events we cause ourselves
+let busy = false;
 
 const vaultFile = () => path.join(app.getPath('userData'), 'session.bin');
 
 function save(token) {
   current = token;
-  if (!safeStorage.isEncryptionAvailable()) return; // can't protect it: keep it in memory only
+  if (!safeStorage.isEncryptionAvailable()) return;
   fs.writeFileSync(vaultFile(), safeStorage.encryptString(JSON.stringify({ token })));
 }
 
@@ -35,7 +24,7 @@ function load() {
     const { token } = JSON.parse(safeStorage.decryptString(fs.readFileSync(vaultFile())));
     return typeof token === 'string' && token ? token : null;
   } catch {
-    return null; // no vault yet, or it belongs to another Windows account
+    return null;
   }
 }
 
@@ -46,11 +35,10 @@ function forget() {
   } catch {}
 }
 
-// Put the token into the browser session as an in-memory cookie (no expiry = not persisted).
 async function installSessionCookie(token) {
   busy = true;
   try {
-    await ses.cookies.remove(URL, NAME); // drop the persistent copy, if any
+    await ses.cookies.remove(URL, NAME);
     await ses.cookies.set({
       url: URL,
       domain: '.soundcloud.com',
@@ -61,7 +49,7 @@ async function installSessionCookie(token) {
       httpOnly: !!attrs.httpOnly,
       sameSite: attrs.sameSite || 'no_restriction',
     });
-    await ses.cookies.flushStore(); // make sure the old plain-text row is gone from disk now
+    await ses.cookies.flushStore();
   } finally {
     busy = false;
   }
@@ -69,7 +57,6 @@ async function installSessionCookie(token) {
 
 async function init(session) {
   ses = session;
-  // An existing on-disk token (from before the vault, or set by SoundCloud) wins: it's the newest.
   const onDisk = (await ses.cookies.get({ url: URL, name: NAME })).find((c) => isScDomain(c.domain));
   if (onDisk) {
     attrs = { secure: onDisk.secure, sameSite: onDisk.sameSite, httpOnly: onDisk.httpOnly };
@@ -82,7 +69,6 @@ async function init(session) {
   ses.cookies.on('changed', (_e, cookie, cause, removed) => {
     if (busy || cookie.name !== NAME || !isScDomain(cookie.domain)) return;
     if (removed) {
-      // "overwrite" = replaced by a new value (handled when that one arrives); otherwise signed out.
       if (cause !== 'overwrite' && cause !== 'expired') forget();
       return;
     }
@@ -93,7 +79,6 @@ async function init(session) {
   });
 }
 
-// Signing in by pasting a token (Settings → Account).
 async function setToken(token) {
   save(token);
   await installSessionCookie(token);

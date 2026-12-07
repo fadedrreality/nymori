@@ -7,7 +7,6 @@
  * @layout float
  */
 
-/* nymori's UI: title bar, settings, and the float layout shell */
 :root {
   --cw-bg: #070b14;
   --cw-surface: #0d1322;
@@ -21,7 +20,6 @@
   --cw-radius: 18px;
 }
 
-/* SoundCloud's own design variables, so the pages match */
 html.cw-sc body {
   --background-surface-color: #070b14;
   --surface-rgb: 7, 11, 20;
@@ -52,7 +50,6 @@ html.cw-sc body {
   background: #070b14;
 }
 
-/* Classic layout fallback (if you pick "Classic" in Settings → Layout) */
 html.cw-sc .header,
 html.cw-sc .playControls__bg,
 html.cw-sc .playControls__inner { background: #0d1322 !important; }

@@ -1,8 +1,3 @@
-// Builds the Windows installer: `npm run dist` (local only) or `npm run release` (also uploads
-// it to GitHub Releases, which is what installed copies update from).
-//
-// The installer tool (NSIS) can't open files whose full path is over 260 characters, so when the
-// project sits in a deep folder, this maps it to a temporary drive letter (subst) for the build.
 const { execFileSync, spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');

@@ -1,23 +1,19 @@
-// Discord Rich Presence ("Listening to ...") using the built-in IPC client.
 const { EventEmitter } = require('events');
 const { DiscordIPC } = require('./discord-ipc');
 
-// nymori's own Discord application. Its name is what Discord shows after "Listening to".
-// Settings → Discord → "Custom application ID" can override it.
 const DEFAULT_CLIENT_ID = '1577532743724572732';
-// Where the "Get nymori" button on your status leads.
 const GET_URL = 'https://fadedrreality.github.io/nymori/';
 
 const events = new EventEmitter();
 const RETRY_MS = 15000;
-const MIN_PUSH_GAP_MS = 2500; // Discord rate-limits presence updates
+const MIN_PUSH_GAP_MS = 2500;
 
 let cfg = {};
 let client = null;
-let state = 'disabled'; // disabled | no-client-id | connecting | connected | discord-not-running
+let state = 'disabled';
 let retryTimer = null;
 let track = null;
-let lastPushed = null; // { key, start }
+let lastPushed = null;
 let lastPushAt = 0;
 let pushTimer = null;
 
@@ -102,19 +98,18 @@ function schedulePush(force) {
 
 const clip = (s, n = 128) => {
   s = String(s || '').trim();
-  if (s.length < 2) s = s.padEnd(2, ' '); // Discord wants 2..128 chars
+  if (s.length < 2) s = s.padEnd(2, ' ');
   return s.length > n ? s.slice(0, n - 1) + '…' : s;
 };
 
 function buildActivity(np) {
   const a = {
-    type: 2, // "Listening to"
-    status_display_type: 2, // member list shows the track title rather than the app name
+    type: 2,
+    status_display_type: 2,
     details: clip(np.title),
     state: clip(np.artist ? `by ${np.artist}` : 'SoundCloud'),
     instance: false,
   };
-  // Track artwork, or the app's "logo" art asset (uploaded in the Discord developer portal).
   a.assets = { large_image: np.artwork || 'logo', large_text: clip(np.title) };
   if (np.playing && np.duration > 0) {
     const start = Date.now() - np.position * 1000;
@@ -145,7 +140,6 @@ async function push() {
   const activity = buildActivity(np);
   const key = JSON.stringify({ t: np.title, a: np.artist, p: np.playing, b: !!activity.buttons });
   const start = activity.timestamps?.start;
-  // Skip the update unless the track/state changed or the progress bar drifted (seek).
   const drift = start && lastPushed?.start ? Math.abs(start - lastPushed.start) : 0;
   if (lastPushed?.key === key && drift < 3000) return;
 
