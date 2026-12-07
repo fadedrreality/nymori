@@ -3,182 +3,474 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>nymori: a desktop SoundCloud app for Windows</title>
-<meta name="description" content="A desktop SoundCloud app for Windows with themes, extensions, its own pages and Discord status. Free.">
+<title>nymori: SoundCloud on your desktop, the way you like it</title>
+<meta name="description" content="A free desktop SoundCloud app for Windows: themes, its own pages, extensions, friends, an equalizer, an overlay and your Discord status. No ads.">
 <meta property="og:title" content="nymori">
-<meta property="og:description" content="A desktop SoundCloud app for Windows with themes, extensions and Discord status.">
+<meta property="og:description" content="SoundCloud on your desktop, the way you like it. Free for Windows.">
 <meta property="og:image" content="https://fadedrreality.github.io/nymori/icon.png">
-<meta name="theme-color" content="#0c0a14">
+<meta name="theme-color" content="#0a0812">
 <link rel="icon" href="icon.png">
 <style>
   :root {
-    --bg: #0c0a14;
-    --sf: #15121f;
-    --bd: #262136;
-    --tx: #f3f0fa;
-    --mu: #a39db5;
+    --bg: #0a0812;
+    --sf: #13101d;
+    --bd: #241f33;
+    --tx: #f4f1fb;
+    --mu: #a49eb8;
     --ac: #b794f6;
     --ac2: #f0a6e8;
-    --rd: 18px;
+    --grad: linear-gradient(100deg, #a77cf4, #e290dc);
   }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
   body {
-    margin: 0; background: var(--bg); color: var(--tx);
+    margin: 0; background: var(--bg); color: var(--tx); overflow-x: hidden;
     font: 16px/1.55 "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
   a { color: inherit; text-decoration: none; }
-  .wrap { width: min(1080px, 100% - 40px); margin: 0 auto; }
+  .wrap { width: min(1140px, 100% - 40px); margin: 0 auto; }
+  .grad { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
-  /* glow behind the top of the page */
-  .sky { position: absolute; inset: 0 0 auto; height: 820px; overflow: hidden; pointer-events: none; z-index: 0; }
-  .sky::before, .sky::after {
-    content: ""; position: absolute; border-radius: 50%; filter: blur(90px); opacity: .5;
-  }
-  .sky::before { width: 620px; height: 420px; left: 50%; top: 40px; transform: translateX(-70%); background: #6d4bd8; }
-  .sky::after { width: 460px; height: 360px; left: 50%; top: 140px; transform: translateX(10%); background: #c2509f; opacity: .32; }
+  /* ---------- background: glow + stars ---------- */
+  .sky { position: absolute; inset: 0 0 auto; height: 1100px; overflow: hidden; pointer-events: none; z-index: 0; }
+  .blob { position: absolute; border-radius: 50%; filter: blur(100px); opacity: .45; animation: drift 18s ease-in-out infinite alternate; }
+  .blob.a { width: 640px; height: 460px; left: 50%; top: 0; margin-left: -520px; background: #6d4bd8; }
+  .blob.b { width: 520px; height: 420px; left: 50%; top: 160px; margin-left: 40px; background: #c2509f; opacity: .3; animation-delay: -6s; }
+  .blob.c { width: 380px; height: 320px; left: 50%; top: 520px; margin-left: -200px; background: #3b2a8a; opacity: .35; animation-delay: -12s; }
+  @keyframes drift { to { transform: translate(60px, 40px) scale(1.08); } }
   .stars { position: absolute; inset: 0; background-image:
-      radial-gradient(1.5px 1.5px at 12% 22%, #fff9 50%, transparent),
-      radial-gradient(1px 1px at 28% 64%, #fff7 50%, transparent),
-      radial-gradient(1.5px 1.5px at 72% 18%, #fffa 50%, transparent),
-      radial-gradient(1px 1px at 86% 54%, #fff6 50%, transparent),
-      radial-gradient(1px 1px at 44% 12%, #fff6 50%, transparent),
-      radial-gradient(1.5px 1.5px at 62% 76%, #fff5 50%, transparent),
-      radial-gradient(1px 1px at 8% 82%, #fff5 50%, transparent); }
+      radial-gradient(1.5px 1.5px at 12% 22%, #fff9 50%, transparent), radial-gradient(1px 1px at 28% 64%, #fff7 50%, transparent),
+      radial-gradient(1.5px 1.5px at 72% 18%, #fffa 50%, transparent), radial-gradient(1px 1px at 86% 54%, #fff6 50%, transparent),
+      radial-gradient(1px 1px at 44% 12%, #fff6 50%, transparent), radial-gradient(1.5px 1.5px at 62% 76%, #fff5 50%, transparent),
+      radial-gradient(1px 1px at 8% 82%, #fff5 50%, transparent), radial-gradient(1px 1px at 94% 8%, #fff7 50%, transparent),
+      radial-gradient(1.5px 1.5px at 52% 42%, #fff4 50%, transparent), radial-gradient(1px 1px at 20% 44%, #fff5 50%, transparent);
+    animation: twinkle 6s ease-in-out infinite alternate; }
+  @keyframes twinkle { from { opacity: .6; } to { opacity: 1; } }
 
   header, main, footer { position: relative; z-index: 1; }
-  nav { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; font-size: 18px; letter-spacing: -.01em; }
-  .brand img { width: 30px; height: 30px; border-radius: 8px; }
-  .navlinks { display: flex; gap: 6px; }
+
+  /* ---------- nav ---------- */
+  nav { display: flex; align-items: center; justify-content: space-between; padding: 20px 0; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; letter-spacing: -.02em; }
+  .brand img { width: 32px; height: 32px; border-radius: 9px; }
+  .navlinks { display: flex; align-items: center; gap: 4px; }
   .navlinks a { padding: 8px 14px; border-radius: 999px; color: var(--mu); font-size: 15px; transition: color .15s, background .15s; }
   .navlinks a:hover { color: var(--tx); background: #ffffff0d; }
+  .navlinks a.dl { color: #1a1026; background: var(--grad); font-weight: 650; margin-left: 6px; }
+  .navlinks a.dl:hover { filter: brightness(1.08); }
 
-  .hero { text-align: center; padding: 70px 0 90px; }
-  .hero-icon { width: 132px; height: 132px; border-radius: 30px; box-shadow: 0 30px 80px #7b4fe066, 0 0 0 1px #ffffff14; }
-  h1 { font-size: clamp(44px, 7vw, 76px); line-height: 1.02; letter-spacing: -.035em; margin: 30px 0 16px; font-weight: 700; }
-  h1 span { background: linear-gradient(100deg, var(--ac), var(--ac2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .lead { font-size: clamp(17px, 2.2vw, 20px); color: var(--mu); max-width: 560px; margin: 0 auto 34px; }
-  .ctas { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  /* ---------- buttons ---------- */
   .btn {
-    display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 999px;
-    font-weight: 600; font-size: 16px; transition: transform .15s, box-shadow .15s, background .15s;
+    display: inline-flex; align-items: center; gap: 10px; padding: 15px 26px; border-radius: 999px;
+    font-weight: 650; font-size: 16.5px; transition: transform .15s, box-shadow .15s, background .15s;
   }
   .btn svg { width: 20px; height: 20px; flex: none; }
-  .btn.primary { background: linear-gradient(100deg, #a77cf4, #d98be0); color: #1a1026; box-shadow: 0 10px 30px #a77cf455; }
-  .btn.primary:hover { transform: translateY(-2px); box-shadow: 0 16px 40px #a77cf477; }
+  .btn.primary { background: var(--grad); color: #1a1026; box-shadow: 0 12px 34px #a77cf460, inset 0 1px 0 #ffffff60; }
+  .btn.primary:hover { transform: translateY(-2px); box-shadow: 0 18px 44px #a77cf480, inset 0 1px 0 #ffffff60; }
   .btn.ghost { background: #ffffff0f; box-shadow: inset 0 0 0 1px #ffffff1f; }
-  .btn.ghost:hover { background: #ffffff18; }
-  .meta { margin-top: 18px; color: var(--mu); font-size: 14px; }
+  .btn.ghost:hover { background: #ffffff1a; }
 
-  section { padding: 40px 0 70px; }
-  h2 { font-size: clamp(28px, 4vw, 38px); letter-spacing: -.025em; margin: 0 0 10px; text-align: center; }
-  .sub { text-align: center; color: var(--mu); margin: 0 auto 40px; max-width: 520px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  /* ---------- hero ---------- */
+  .hero { display: grid; grid-template-columns: 1fr 1.15fr; gap: 56px; align-items: center; padding: 56px 0 100px; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 8px; border-radius: 999px; font-size: 13.5px; color: var(--mu);
+    background: #ffffff0a; box-shadow: inset 0 0 0 1px #ffffff17; }
+  .pill b { color: #1a1026; background: var(--grad); padding: 2px 9px; border-radius: 999px; font-size: 12px; }
+  h1 { font-size: clamp(44px, 6.4vw, 78px); line-height: 1; letter-spacing: -.045em; margin: 22px 0 20px; font-weight: 750; }
+  .lead { font-size: clamp(17px, 1.9vw, 20px); color: var(--mu); max-width: 500px; margin: 0 0 32px; }
+  .ctas { display: flex; gap: 12px; flex-wrap: wrap; }
+  .meta { margin-top: 18px; color: var(--mu); font-size: 14px; display: flex; gap: 16px; flex-wrap: wrap; }
+  .meta span { display: inline-flex; align-items: center; gap: 6px; }
+  .meta svg { width: 15px; height: 15px; color: var(--ac); }
+
+  /* ---------- the app mock-up ---------- */
+  .stage { position: relative; perspective: 1600px; }
+  .app {
+    --a-bg: #0b0b12; --a-sf: #13131f; --a-sf2: #1d1d2b; --a-bd: #262638; --a-tx: #ecebf5; --a-mu: #8f8da8; --a-ac: #8b5cf6;
+    position: relative; border-radius: 16px; overflow: hidden; background: var(--a-bg); color: var(--a-tx);
+    box-shadow: 0 40px 100px #000a, 0 0 0 1px #ffffff1a, 0 0 120px #7b4fe033;
+    transform: rotateY(-9deg) rotateX(4deg); transition: transform .6s cubic-bezier(.2,.7,.2,1), background .5s;
+    font-size: 12px; user-select: none;
+  }
+  .app * { transition: background-color .5s, color .5s, border-color .5s; }
+  .a-bar { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-bottom: 1px solid var(--a-bd); }
+  .a-logo { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+  .a-logo img { width: 16px; height: 16px; border-radius: 4px; }
+  .a-tabs { display: flex; gap: 12px; color: var(--a-mu); }
+  .a-tabs .on { color: var(--a-tx); }
+  .a-search { flex: 1; max-width: 200px; margin-left: auto; padding: 5px 10px; border-radius: 99px; background: var(--a-sf2); color: var(--a-mu); font-size: 11px; }
+  .a-dots { display: flex; gap: 10px; color: var(--a-mu); font-size: 11px; }
+  .a-body { padding: 16px; display: grid; grid-template-columns: 1fr 150px; gap: 14px; }
+  .a-hero { display: flex; gap: 14px; align-items: flex-end; padding: 14px; border-radius: 12px; background: linear-gradient(135deg, color-mix(in srgb, var(--a-ac) 35%, var(--a-sf)), var(--a-sf)); }
+  .art { width: 92px; height: 92px; border-radius: 10px; flex: none; box-shadow: 0 10px 24px #0006; background: var(--art); position: relative; overflow: hidden; }
+  .art::after { content: ""; position: absolute; inset: 0; background: radial-gradient(circle at 30% 25%, #fff5, transparent 45%); }
+  .a-hero h4 { margin: 0 0 2px; font-size: 18px; letter-spacing: -.02em; }
+  .a-hero p { margin: 0 0 10px; color: var(--a-mu); }
+  .a-acts { display: flex; gap: 6px; }
+  .a-acts i { font-style: normal; padding: 4px 10px; border-radius: 99px; background: #ffffff14; font-size: 10.5px; }
+  .a-acts i.play { background: var(--a-ac); color: #fff; }
+  .wave { display: flex; align-items: center; gap: 2px; height: 46px; margin: 14px 0 12px; }
+  .wave span { flex: 1; border-radius: 2px; background: var(--a-mu); opacity: .45; height: var(--h); }
+  .wave span.p { background: var(--a-ac); opacity: 1; }
+  .a-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; }
+  .a-row:nth-child(odd) { background: color-mix(in srgb, var(--a-tx) 4%, transparent); }
+  .a-row .art { width: 28px; height: 28px; border-radius: 6px; box-shadow: none; }
+  .a-row b { display: block; font-weight: 600; font-size: 11.5px; }
+  .a-row small { color: var(--a-mu); font-size: 10.5px; }
+  .a-row em { margin-left: auto; color: var(--a-mu); font-style: normal; font-size: 10.5px; }
+  .a-side { display: flex; flex-direction: column; gap: 8px; }
+  .a-side .h { color: var(--a-mu); font-size: 10px; text-transform: uppercase; letter-spacing: .08em; margin: 2px 0; }
+  .friend { display: flex; gap: 8px; align-items: center; padding: 7px; border-radius: 9px; background: var(--a-sf); border: 1px solid var(--a-bd); }
+  .friend .av { width: 24px; height: 24px; border-radius: 50%; background: var(--art); flex: none; position: relative; }
+  .friend .av::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 8px; height: 8px; border-radius: 50%; background: #3ddc84; border: 2px solid var(--a-sf); }
+  .friend b { display: block; font-size: 10.5px; }
+  .friend small { color: var(--a-mu); font-size: 9.5px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90px; }
+  .a-player { display: flex; align-items: center; gap: 12px; margin: 0 12px 12px; padding: 9px 12px; border-radius: 14px; background: var(--a-sf); border: 1px solid var(--a-bd); }
+  .a-player .art { width: 34px; height: 34px; border-radius: 7px; box-shadow: none; }
+  .a-player b { display: block; font-size: 11.5px; }
+  .a-player small { color: var(--a-mu); font-size: 10px; }
+  .ctrl { display: flex; align-items: center; gap: 12px; margin: 0 auto; color: var(--a-mu); }
+  .ctrl .pp { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--a-ac); color: #fff; }
+  .ctrl svg { width: 13px; height: 13px; }
+  .prog { width: 150px; height: 3px; border-radius: 3px; background: var(--a-bd); overflow: hidden; }
+  .prog i { display: block; height: 100%; width: 30%; background: var(--a-ac); animation: prog 14s linear infinite; }
+  @keyframes prog { from { width: 8%; } to { width: 92%; } }
+
+  /* floating cards around the mock-up */
+  .float { position: absolute; z-index: 2; border-radius: 14px; background: #17131fee; backdrop-filter: blur(12px); box-shadow: 0 20px 50px #0009, 0 0 0 1px #ffffff1a; font-size: 12px; animation: bob 6s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-10px); } }
+  .discord { left: -46px; bottom: -34px; padding: 12px 14px; width: 230px; animation-delay: -2s; }
+  .discord .t { color: #a5aac2; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+  .discord .t svg { width: 14px; height: 14px; color: #8c97ff; }
+  .discord .r { display: flex; gap: 10px; align-items: center; }
+  .discord .art { width: 44px; height: 44px; border-radius: 8px; box-shadow: none; }
+  .discord b { display: block; font-size: 12px; }
+  .discord small { display: block; color: #a5aac2; font-size: 10.5px; }
+  .lyric { right: -30px; top: -26px; padding: 10px 14px; max-width: 220px; animation-delay: -4s; }
+  .lyric small { display: block; color: var(--mu); font-size: 10px; margin-bottom: 2px; }
+  .lyric b { font-size: 13px; }
+
+  /* ---------- sections ---------- */
+  section { padding: 50px 0 90px; }
+  .kicker { text-align: center; color: var(--ac); font-weight: 650; font-size: 13.5px; text-transform: uppercase; letter-spacing: .12em; margin-bottom: 10px; }
+  h2 { font-size: clamp(30px, 4.2vw, 46px); letter-spacing: -.035em; line-height: 1.08; margin: 0 0 14px; text-align: center; }
+  .sub { text-align: center; color: var(--mu); margin: 0 auto 48px; max-width: 560px; font-size: 17px; }
+
+  /* bento grid */
+  .bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
   .card {
-    background: linear-gradient(180deg, #ffffff08, #ffffff03); border: 1px solid var(--bd); border-radius: var(--rd);
-    padding: 24px; transition: border-color .2s, transform .2s;
+    position: relative; overflow: hidden; grid-column: span 2;
+    background: linear-gradient(180deg, #ffffff09, #ffffff03); border: 1px solid var(--bd); border-radius: 22px;
+    padding: 26px; transition: border-color .25s, transform .25s;
   }
-  .card:hover { border-color: #3e3557; transform: translateY(-2px); }
-  .card .ic {
-    width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 16px;
-    background: linear-gradient(135deg, #b794f62e, #f0a6e81f); color: var(--ac);
-  }
+  .card:hover { border-color: #463b66; transform: translateY(-3px); }
+  .card.wide { grid-column: span 3; }
+  .card.big { grid-column: span 4; }
+  .card .ic { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; margin-bottom: 18px;
+    background: linear-gradient(135deg, #b794f630, #f0a6e81f); color: var(--ac); box-shadow: inset 0 0 0 1px #b794f62a; }
   .card .ic svg { width: 22px; height: 22px; }
-  .card h3 { margin: 0 0 6px; font-size: 17px; letter-spacing: -.01em; }
+  .card h3 { margin: 0 0 6px; font-size: 18.5px; letter-spacing: -.015em; }
   .card p { margin: 0; color: var(--mu); font-size: 15px; }
+  .card .glow { position: absolute; width: 260px; height: 260px; border-radius: 50%; right: -90px; top: -110px; background: #8b5cf6; filter: blur(80px); opacity: .18; pointer-events: none; }
 
-  .band {
-    border: 1px solid var(--bd); border-radius: 26px; padding: 48px 32px; text-align: center;
-    background: radial-gradient(120% 140% at 50% 0%, #6d4bd833, transparent 60%), var(--sf);
-  }
-  .band h2 { margin-bottom: 10px; }
-  .band .sub { margin-bottom: 28px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .chips span { padding: 6px 12px; border-radius: 999px; font-size: 13px; color: var(--tx); background: #ffffff0b; box-shadow: inset 0 0 0 1px #ffffff14; }
 
-  footer { border-top: 1px solid var(--bd); padding: 28px 0 40px; color: var(--mu); font-size: 14px; }
+  .eq { display: flex; align-items: flex-end; gap: 6px; height: 70px; margin-top: 20px; }
+  .eq i { flex: 1; border-radius: 5px; background: var(--grad); animation: eq 1.6s ease-in-out infinite alternate; transform-origin: bottom; }
+  @keyframes eq { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
+
+  .pages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 20px; }
+  .pages div { aspect-ratio: 16 / 11; border-radius: 12px; position: relative; overflow: hidden; padding: 10px; display: flex; flex-direction: column; gap: 6px;
+    background: #0d0b16; border: 1px solid var(--bd); transition: transform .3s; }
+  .pages div:hover { transform: translateY(-4px) rotate(-1deg); }
+  .pages b { font-size: 12px; color: var(--tx); }
+  .pages i { display: block; height: 7px; border-radius: 4px; background: #ffffff14; }
+  .pages i.c { height: auto; flex: 1; background: var(--art); border-radius: 8px; }
+  .pages i.s { width: 60%; }
+
+  /* themes */
+  .themes { display: grid; grid-template-columns: 1fr 1.25fr; gap: 50px; align-items: center; }
+  .themes h2, .themes .kicker, .themes .sub { text-align: left; margin-left: 0; }
+  .swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+  .sw { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; cursor: pointer; font: inherit; font-size: 14.5px; font-weight: 600;
+    color: var(--tx); background: #ffffff08; border: 1px solid var(--bd); transition: border-color .2s, background .2s, transform .15s; text-align: left; }
+  .sw:hover { background: #ffffff10; transform: translateY(-1px); }
+  .sw[aria-pressed="true"] { border-color: var(--ac); background: #b794f614; }
+  .sw i { width: 22px; height: 22px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px #ffffff2a; }
+  .themes .note { color: var(--mu); font-size: 14px; margin-top: 16px; }
+  .themes .app { transform: none; }
+
+  /* install steps */
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; counter-reset: s; }
+  .step { padding: 26px; border-radius: 22px; border: 1px solid var(--bd); background: #ffffff05; }
+  .step::before { counter-increment: s; content: counter(s); display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
+    background: var(--grad); color: #1a1026; font-weight: 750; margin-bottom: 16px; }
+  .step h3 { margin: 0 0 6px; font-size: 18px; }
+  .step p { margin: 0; color: var(--mu); font-size: 15px; }
+
+  /* FAQ */
+  .faq { max-width: 760px; margin: 0 auto; display: grid; gap: 10px; }
+  details { border: 1px solid var(--bd); border-radius: 16px; background: #ffffff05; padding: 0 22px; transition: background .2s; }
+  details[open] { background: #ffffff09; }
+  summary { cursor: pointer; list-style: none; padding: 18px 0; font-weight: 650; font-size: 16.5px; display: flex; justify-content: space-between; gap: 16px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; color: var(--ac); font-size: 22px; line-height: 1; transition: transform .2s; }
+  details[open] summary::after { transform: rotate(45deg); }
+  details p { margin: 0 0 18px; color: var(--mu); }
+
+  /* final call */
+  .band { position: relative; overflow: hidden; border: 1px solid var(--bd); border-radius: 30px; padding: 70px 32px; text-align: center;
+    background: radial-gradient(90% 130% at 50% 0%, #6d4bd84d, transparent 60%), var(--sf); }
+  .band img { width: 84px; height: 84px; border-radius: 22px; box-shadow: 0 20px 60px #7b4fe066; margin-bottom: 8px; }
+  .band .sub { margin-bottom: 30px; }
+
+  footer { border-top: 1px solid var(--bd); padding: 28px 0 44px; color: var(--mu); font-size: 14px; }
   footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   footer a:hover { color: var(--tx); }
 
-  @media (max-width: 560px) {
+  /* appear on scroll (one after another inside a group) */
+  .reveal { opacity: 0; transform: translateY(40px) scale(.97); filter: blur(6px);
+    transition: opacity .8s, transform .9s cubic-bezier(.2,.7,.2,1), filter .8s; transition-delay: var(--d, 0s); }
+  .reveal.in { opacity: 1; transform: none; filter: none; }
+  .card.reveal.in:hover { transform: translateY(-3px); transition-delay: 0s; }
+
+  /* scroll progress line */
+  .progress { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 10; background: var(--grad); transform-origin: left; transform: scaleX(0); box-shadow: 0 0 12px #b794f6; }
+
+  /* light that follows the mouse over cards */
+  .card::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .3s;
+    background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 50%), #b794f622, transparent 60%); }
+  .card:hover::before { opacity: 1; }
+
+  /* the hero's app picture is moved by script while scrolling */
+  .stage .app { will-change: transform; transition: transform .25s ease-out, background .5s; }
+  .sky .blob, .float { will-change: transform; }
+
+  /* a moving word strip between sections */
+  .marquee { overflow: hidden; padding: 18px 0; border-block: 1px solid var(--bd); background: #ffffff04; mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+  .marquee .track { display: flex; gap: 46px; width: max-content; will-change: transform; }
+  .marquee span { font-size: clamp(22px, 3vw, 34px); font-weight: 750; letter-spacing: -.03em; color: #ffffff2a; white-space: nowrap; }
+  .marquee span:nth-child(3n+1) { color: transparent; -webkit-text-stroke: 1px #b794f6aa; }
+
+  @media (max-width: 960px) {
+    .hero, .themes { grid-template-columns: 1fr; }
+    .hero { text-align: center; padding-top: 30px; }
+    .lead { margin-left: auto; margin-right: auto; }
+    .ctas, .meta { justify-content: center; }
+    .app { transform: none; }
+    .discord { left: 8px; } .lyric { right: 8px; }
+    .bento { grid-template-columns: 1fr 1fr; }
+    .card, .card.wide, .card.big { grid-column: span 2; }
+    .steps { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) {
     .navlinks a.hide-sm { display: none; }
-    .hero { padding: 40px 0 70px; }
+    .a-body { grid-template-columns: 1fr; } .a-side, .a-search, .a-dots, .prog { display: none; }
+    .float { display: none; }
     .btn { width: 100%; justify-content: center; }
   }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+    .reveal { opacity: 1; transform: none; }
+  }
 </style>
 </head>
 <body>
-<div class="sky"><div class="stars"></div></div>
+<div class="progress" id="progress"></div>
+<div class="sky"><div class="blob a"></div><div class="blob b"></div><div class="blob c"></div><div class="stars"></div></div>
 
 <header>
   <nav class="wrap">
     <a class="brand" href="./"><img src="icon.png" alt="">nymori</a>
     <div class="navlinks">
       <a class="hide-sm" href="#features">Features</a>
+      <a class="hide-sm" href="#themes">Themes</a>
+      <a class="hide-sm" href="#faq">FAQ</a>
       <a href="https://github.com/fadedrreality/nymori">GitHub</a>
+      <a class="dl" href="https://github.com/fadedrreality/nymori/releases/latest/download/nymori-Setup.exe">Download</a>
     </div>
   </nav>
 </header>
 
 <main>
+  <!-- ======================= hero ======================= -->
   <div class="hero wrap">
-    <img class="hero-icon" src="icon.png" alt="nymori icon" width="132" height="132">
-    <h1>SoundCloud,<br><span>your way.</span></h1>
-    <p class="lead">A desktop SoundCloud app for Windows with themes, extensions, its own pages and your Discord status.</p>
-    <div class="ctas">
-      <a class="btn primary" href="https://github.com/fadedrreality/nymori/releases/latest/download/nymori-Setup.exe">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.4 4.5v7H3zm0 13L10.4 19.5v-7H3zm8.3 1.1L21 21V12.5h-9.7zm0-15.2V11.5H21V3z"/></svg>
-        Download for Windows
-      </a>
-      <a class="btn ghost" href="https://github.com/fadedrreality/nymori">
-        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.6.3-1.1.6-1.3-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.6 9.6 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.3 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0 0 12 2"/></svg>
-        View on GitHub
-      </a>
+    <div>
+      <span class="pill"><b id="ver">New</b> Free for Windows 10 and 11</span>
+      <h1>SoundCloud,<br><span class="grad">your way.</span></h1>
+      <p class="lead">A desktop app for SoundCloud with themes, its own pages, extensions, friends and your Discord status. No ads.</p>
+      <div class="ctas">
+        <a class="btn primary" href="https://github.com/fadedrreality/nymori/releases/latest/download/nymori-Setup.exe">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.4 4.5v7H3zm0 13L10.4 19.5v-7H3zm8.3 1.1L21 21V12.5h-9.7zm0-15.2V11.5H21V3z"/></svg>
+          Download for Windows
+        </a>
+        <a class="btn ghost" href="#features">See what it does</a>
+      </div>
+      <div class="meta">
+        <span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>Free</span>
+        <span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>Updates itself</span>
+        <span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>Open source</span>
+      </div>
     </div>
-    <p class="meta"><span id="ver">Free</span> · Windows 10 and 11 · Updates itself</p>
+
+    <div class="stage">
+      <div class="float lyric"><small>Lyrics</small><b>…and the city lights fade out</b></div>
+      <div class="app" id="mock" aria-label="A picture of the nymori app">
+        <div class="a-bar">
+          <span class="a-logo"><img src="icon.png" alt="">nymori</span>
+          <span class="a-tabs"><span class="on">Home</span><span>Library</span><span>Friends</span></span>
+          <span class="a-search">Search artists, tracks…</span>
+          <span class="a-dots">— ▢ ✕</span>
+        </div>
+        <div class="a-body">
+          <div>
+            <div class="a-hero">
+              <div class="art" style="--art: linear-gradient(135deg, #ff7eb3, #7a5cff 60%, #2b1a5a)"></div>
+              <div>
+                <h4>Night Drive</h4>
+                <p>Luma Vale · 3:42</p>
+                <div class="a-acts"><i class="play">▶ Play</i><i>♥ Like</i><i>↻ Repost</i></div>
+              </div>
+            </div>
+            <div class="wave" id="wave"></div>
+            <div class="a-row"><div class="art" style="--art: linear-gradient(135deg, #38bdf8, #1e3a8a)"></div><div><b>Blue Hours</b><small>Kito Marsh</small></div><em>2:58</em></div>
+            <div class="a-row"><div class="art" style="--art: linear-gradient(135deg, #fbbf24, #db2777)"></div><div><b>Sunset Loop</b><small>Ivy Arden</small></div><em>4:11</em></div>
+            <div class="a-row"><div class="art" style="--art: linear-gradient(135deg, #34d399, #0f766e)"></div><div><b>Static Garden</b><small>Nomi</small></div><em>3:20</em></div>
+          </div>
+          <div class="a-side">
+            <div class="h">Friends</div>
+            <div class="friend"><div class="av" style="--art: linear-gradient(135deg, #f472b6, #8b5cf6)"></div><div><b>mira</b><small>Blue Hours</small></div></div>
+            <div class="friend"><div class="av" style="--art: linear-gradient(135deg, #60a5fa, #22d3ee)"></div><div><b>jun</b><small>Static Garden</small></div></div>
+            <div class="friend"><div class="av" style="--art: linear-gradient(135deg, #fb923c, #ef4444)"></div><div><b>sol</b><small>Night Drive</small></div></div>
+          </div>
+        </div>
+        <div class="a-player">
+          <div class="art" style="--art: linear-gradient(135deg, #ff7eb3, #7a5cff 60%, #2b1a5a)"></div>
+          <div><b>Night Drive</b><small>Luma Vale</small></div>
+          <div class="ctrl">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+            <span class="pp"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg></span>
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+            <div class="prog"><i></i></div>
+          </div>
+        </div>
+      </div>
+      <div class="float discord">
+        <div class="t"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.3 5.3A17 17 0 0 0 15 4l-.5 1.1a15.6 15.6 0 0 0-5 0L9 4a17 17 0 0 0-4.3 1.3C2 9.4 1.3 13.4 1.6 17.3A17 17 0 0 0 6.9 20l1.1-1.8-1.8-.9.4-.3a12 12 0 0 0 10.8 0l.4.3-1.8.9 1.1 1.8a17 17 0 0 0 5.3-2.7c.4-4.6-.7-8.5-3.1-12M8.7 14.9c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1m6.6 0c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1"/></svg>Listening on nymori</div>
+        <div class="r"><div class="art" style="--art: linear-gradient(135deg, #ff7eb3, #7a5cff 60%, #2b1a5a)"></div><div><b>Night Drive</b><small>by Luma Vale</small><small>1:12 / 3:42</small></div></div>
+      </div>
+    </div>
   </div>
 
+  <div class="marquee" aria-hidden="true"><div class="track" id="marquee">
+    <span>Themes</span><span>Lyrics</span><span>Friends</span><span>Equalizer</span><span>Discord status</span><span>Overlay</span><span>Extensions</span><span>No ads</span><span>Listen along</span><span>Stats</span>
+    <span>Themes</span><span>Lyrics</span><span>Friends</span><span>Equalizer</span><span>Discord status</span><span>Overlay</span><span>Extensions</span><span>No ads</span><span>Listen along</span><span>Stats</span>
+  </div></div>
+
+  <!-- ======================= features ======================= -->
   <section id="features" class="wrap">
-    <h2>Everything SoundCloud, more of it</h2>
-    <p class="sub">All of SoundCloud, in an app that looks and works the way you want.</p>
-    <div class="grid">
-      <div class="card">
-        <div class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3a9 9 0 0 0 0 18c.8 0 1.5-.7 1.5-1.5 0-.4-.1-.7-.4-1-.2-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-8-9-8m-5.5 9a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3m3-4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3m5 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3m3 4a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3"/></svg></div>
-        <h3>Themes and layouts</h3>
-        <p>Pick a theme or write your own in one CSS file. Swap between nymori’s look and SoundCloud’s in one click.</p>
-      </div>
-      <div class="card">
+    <div class="kicker reveal">Features</div>
+    <h2 class="reveal">All of SoundCloud.<br><span class="grad">Plus everything it’s missing.</span></h2>
+    <p class="sub reveal">Everything you already love on SoundCloud, in an app that looks and works the way you want.</p>
+
+    <div class="bento">
+      <div class="card big reveal">
+        <div class="glow"></div>
         <div class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 3 10.2V21h6.5v-6h5v6H21V10.2z"/></svg></div>
         <h3>Its own pages</h3>
-        <p>Home, Search, Library, tracks and profiles redrawn, with list or grid view.</p>
+        <p>Home, Search, Library, tracks and profiles, redrawn to be cleaner and faster. List or grid, your pick.</p>
+        <div class="pages">
+          <div style="--art: linear-gradient(135deg, #ff7eb3, #7a5cff)"><b>Home</b><i class="c"></i><i></i><i class="s"></i></div>
+          <div style="--art: linear-gradient(135deg, #38bdf8, #1e3a8a)"><b>Library</b><i class="c"></i><i></i><i class="s"></i></div>
+          <div style="--art: linear-gradient(135deg, #fbbf24, #db2777)"><b>Track</b><i class="c"></i><i></i><i class="s"></i></div>
+        </div>
       </div>
-      <div class="card">
-        <div class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.5 11H19V7a2 2 0 0 0-2-2h-4V3.5a2.5 2.5 0 0 0-5 0V5H4a2 2 0 0 0-2 2v3.8h1.5a2.7 2.7 0 0 1 0 5.4H2V20a2 2 0 0 0 2 2h3.8v-1.5a2.7 2.7 0 0 1 5.4 0V22H17a2 2 0 0 0 2-2v-4h1.5a2.5 2.5 0 0 0 0-5"/></svg></div>
-        <h3>Extensions</h3>
-        <p>Lyrics, stats, speed and pitch, an artist blocker, music videos and more, from the built-in marketplace.</p>
+      <div class="card reveal">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 18h2V6H4zm4 3h2V3H8zm4-6h2V9h-2zm4 3h2V6h-2zm4-5h2v-2h-2z"/></svg></div>
+        <h3>Equalizer</h3>
+        <p>Ten bands and presets, plus a picker for where the sound plays.</p>
+        <div class="eq"><i style="animation-delay:-.2s"></i><i style="animation-delay:-.9s"></i><i style="animation-delay:-.4s"></i><i style="animation-delay:-1.3s"></i><i style="animation-delay:-.7s"></i><i style="animation-delay:-1.1s"></i><i style="animation-delay:-.1s"></i><i style="animation-delay:-.6s"></i></div>
       </div>
-      <div class="card">
+
+      <div class="card reveal">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.5 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6m7.5 3c-1.8 0-5.5.9-5.5 2.8V19h11v-2.2c0-1.9-3.7-2.8-5.5-2.8M9 13c-2.3 0-7 1.2-7 3.5V19h7v-2.2c0-.9.3-2.3 2.4-3.5C10.5 13.1 9.7 13 9 13"/></svg></div>
+        <h3>Friends</h3>
+        <p>See what your friends are playing right now, and listen along with them.</p>
+      </div>
+      <div class="card reveal">
         <div class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.3 5.3A17 17 0 0 0 15 4l-.5 1.1a15.6 15.6 0 0 0-5 0L9 4a17 17 0 0 0-4.3 1.3C2 9.4 1.3 13.4 1.6 17.3A17 17 0 0 0 6.9 20l1.1-1.8-1.8-.9.4-.3a12 12 0 0 0 10.8 0l.4.3-1.8.9 1.1 1.8a17 17 0 0 0 5.3-2.7c.4-4.6-.7-8.5-3.1-12M8.7 14.9c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1m6.6 0c-1 0-1.9-1-1.9-2.1s.8-2.1 1.9-2.1 1.9 1 1.9 2.1-.8 2.1-1.9 2.1"/></svg></div>
         <h3>Discord status</h3>
-        <p>Show what you’re listening to on Discord, with the cover and a link to the track.</p>
+        <p>Your profile shows what you’re playing, with the cover and a button to the track.</p>
       </div>
-      <div class="card">
-        <div class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.5 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6m7.5 3c-1.8 0-5.5.9-5.5 2.8V19h11v-2.2c0-1.9-3.7-2.8-5.5-2.8M9 13c-2.3 0-7 1.2-7 3.5V19h7v-2.2c0-.9.3-2.3 2.4-3.5C10.5 13.1 9.7 13 9 13"/></svg></div>
-        <h3>Profiles and friends</h3>
-        <p>A profile with your favorite songs and monthly stats. See what friends are playing.</p>
+      <div class="card reveal">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 5h18v11H3zm2 2v7h14V7zm3 11h8v2H8z"/></svg></div>
+        <h3>Overlay</h3>
+        <p>A small now-playing widget on top of games and your stream. Ctrl+Shift+M shows it.</p>
       </div>
-      <div class="card">
-        <div class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 18h2V6H4zm4 3h2V3H8zm4-6h2V9h-2zm4 3h2V6h-2zm4-5h2v-2h-2z"/></svg></div>
-        <h3>Sound your way</h3>
-        <p>Equalizer, audio output picker and your own shortcuts. Protected tracks play too.</p>
+
+      <div class="card wide reveal">
+        <div class="glow"></div>
+        <div class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.5 11H19V7a2 2 0 0 0-2-2h-4V3.5a2.5 2.5 0 0 0-5 0V5H4a2 2 0 0 0-2 2v3.8h1.5a2.7 2.7 0 0 1 0 5.4H2V20a2 2 0 0 0 2 2h3.8v-1.5a2.7 2.7 0 0 1 5.4 0V22H17a2 2 0 0 0 2-2v-4h1.5a2.5 2.5 0 0 0 0-5"/></svg></div>
+        <h3>Extensions</h3>
+        <p>Add what you want from the built-in marketplace, or write your own in a few lines.</p>
+        <div class="chips"><span>Lyrics</span><span>Listening stats</span><span>Speed &amp; pitch</span><span>Music videos</span><span>Sleep timer</span><span>Artist blocker</span><span>Hide reposts</span><span>Ambient art</span></div>
+      </div>
+      <div class="card wide reveal">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a5 5 0 0 0-5 5v1H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5m-3 6V7a3 3 0 0 1 6 0v1z"/></svg></div>
+        <h3>No ads, light on your PC</h3>
+        <p>Ads are blocked. nymori frees memory when it’s minimized or idle, so it stays quiet in the background.</p>
+        <div class="chips"><span>Your profile &amp; stats</span><span>Custom shortcuts</span><span>Resumes where you left off</span><span>Backups</span></div>
       </div>
     </div>
   </section>
 
+  <!-- ======================= themes ======================= -->
+  <section id="themes" class="wrap">
+    <div class="themes">
+      <div class="reveal">
+        <div class="kicker">Themes</div>
+        <h2>Make it <span class="grad">yours.</span></h2>
+        <p class="sub">Pick a theme and watch the app change. More in the marketplace, or write your own in one CSS file.</p>
+        <div class="swatches" id="swatches"></div>
+        <p class="note">Prefer SoundCloud’s own look? Switch back in one click.</p>
+      </div>
+      <div class="reveal" id="themeStage"></div>
+    </div>
+  </section>
+
+  <!-- ======================= install ======================= -->
   <section class="wrap">
-    <div class="band">
-      <h2>Get nymori</h2>
+    <div class="kicker reveal">Get started</div>
+    <h2 class="reveal">Up and running in a minute</h2>
+    <p class="sub reveal">No account needed. nymori keeps itself up to date.</p>
+    <div class="steps">
+      <div class="step reveal"><h3>Download</h3><p>Grab the installer with the button on this page.</p></div>
+      <div class="step reveal"><h3>Install</h3><p>Open it. If Windows warns you because the app is new, choose <b>More info</b>, then <b>Run anyway</b>.</p></div>
+      <div class="step reveal"><h3>Sign in</h3><p>Sign in to SoundCloud inside the app, and that’s it.</p></div>
+    </div>
+  </section>
+
+  <!-- ======================= FAQ ======================= -->
+  <section id="faq" class="wrap">
+    <div class="kicker reveal">FAQ</div>
+    <h2 class="reveal">Questions</h2>
+    <p class="sub reveal">The short answers.</p>
+    <div class="faq reveal">
+      <details><summary>Is it free?</summary><p>Yes, completely. No ads and no paid version.</p></details>
+      <details><summary>Is it safe?</summary><p>Your SoundCloud login stays on your PC, encrypted by Windows. The code is open for anyone to read on GitHub.</p></details>
+      <details><summary>Do I need a nymori account?</summary><p>No. A nymori account (sign in with Discord) is only for friends, profiles and backups.</p></details>
+      <details><summary>Why does Windows warn me when I install it?</summary><p>The app is new and not yet known to Windows SmartScreen. Choose <b>More info</b>, then <b>Run anyway</b>.</p></details>
+      <details><summary>Is it made by SoundCloud?</summary><p>No. nymori is a fan-made app and isn’t connected to SoundCloud.</p></details>
+      <details><summary>Mac or Linux?</summary><p>Windows 10 and 11 only for now.</p></details>
+    </div>
+  </section>
+
+  <!-- ======================= download ======================= -->
+  <section class="wrap">
+    <div class="band reveal">
+      <img src="icon.png" alt="">
+      <h2>Get <span class="grad">nymori</span></h2>
       <p class="sub">Free for Windows. Install it once and it keeps itself up to date.</p>
       <a class="btn primary" href="https://github.com/fadedrreality/nymori/releases/latest/download/nymori-Setup.exe">
         <svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 20h14v-2H5zM19 9h-4V3H9v6H5l7 7z"/></svg>
@@ -190,18 +482,120 @@
 
 <footer>
   <div class="wrap">
-    <span>nymori is not affiliated with SoundCloud.</span>
-    <span><a href="https://github.com/fadedrreality/nymori">GitHub</a> · <a href="https://github.com/fadedrreality/nymori/releases">Releases</a></span>
+    <span>nymori is a fan-made app, not affiliated with SoundCloud.</span>
+    <span><a href="https://github.com/fadedrreality/nymori">GitHub</a> · <a href="https://github.com/fadedrreality/nymori/releases">Releases</a> · MIT license</span>
   </div>
 </footer>
 
 <script>
-  // Show the latest version next to the download button.
+  // The waveform in the mock-up: random bars, the played part in the accent color, moving along.
+  const wave = document.getElementById('wave');
+  const bars = Array.from({ length: 64 }, (_, i) => {
+    const s = document.createElement('span');
+    s.style.setProperty('--h', `${18 + Math.abs(Math.sin(i * 0.55) * 60) + Math.random() * 22}%`);
+    return wave.appendChild(s);
+  });
+  let pos = 18;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const paint = () => bars.forEach((b, i) => b.classList.toggle('p', i < pos));
+  paint();
+  if (!still) setInterval(() => { pos = (pos + 1) % (bars.length + 1); paint(); }, 220);
+
+  // Themes: the built-in ones (src: themes/*.css). Clicking one recolors the mock-up.
+  const THEMES = [
+    ['Midnight', '#0b0b12', '#13131f', '#1d1d2b', '#262638', '#ecebf5', '#8f8da8', '#8b5cf6'],
+    ['Aurora', '#070b14', '#0d1322', '#172036', '#223050', '#eaf0ff', '#8d9bbd', '#2dd4bf'],
+    ['Ocean', '#06131f', '#0a1b2b', '#10283d', '#17344d', '#e6f3fb', '#86a7bd', '#22d3ee'],
+    ['Sakura', '#fff7fa', '#ffffff', '#fde7ef', '#f6d3df', '#3a2430', '#9a7383', '#ec4899'],
+    ['Vinyl', '#121010', '#1a1716', '#26211f', '#332c29', '#f3ece4', '#a3978c', '#e4573d'],
+    ['Graphite', '#0f1012', '#16171a', '#212328', '#2a2c32', '#f1f2f4', '#8e939c', '#ff6a1a'],
+    ['Daylight', '#f5f5f7', '#ffffff', '#ebebef', '#dedee5', '#18181b', '#6b6b76', '#ff5500'],
+  ];
+  const mock = document.getElementById('mock');
+  const stage = document.getElementById('themeStage');
+  // The themes section gets its own copy of the app, without the floating cards.
+  const copy = mock.cloneNode(true);
+  copy.removeAttribute('id');
+  copy.querySelector('#wave')?.removeAttribute('id');
+  stage.appendChild(copy);
+  const copyBars = [...copy.querySelectorAll('.wave span')];
+  if (!still) setInterval(() => copyBars.forEach((b, i) => b.classList.toggle('p', i < pos)), 220);
+
+  const sw = document.getElementById('swatches');
+  const apply = (t) => {
+    const [, bg, sf, sf2, bd, tx, mu, ac] = t;
+    for (const app of [mock, copy]) {
+      Object.entries({ '--a-bg': bg, '--a-sf': sf, '--a-sf2': sf2, '--a-bd': bd, '--a-tx': tx, '--a-mu': mu, '--a-ac': ac })
+        .forEach(([k, v]) => app.style.setProperty(k, v));
+    }
+    sw.querySelectorAll('.sw').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.name === t[0])));
+  };
+  for (const t of THEMES) {
+    const b = document.createElement('button');
+    b.className = 'sw';
+    b.type = 'button';
+    b.dataset.name = t[0];
+    b.innerHTML = `<i style="background: linear-gradient(135deg, ${t[7]} 50%, ${t[1]} 50%)"></i>${t[0]}`;
+    b.addEventListener('click', () => { apply(t); clearInterval(cycle); });
+    sw.appendChild(b);
+  }
+  apply(THEMES[0]);
+  // Until someone picks one, the themes take turns.
+  let n = 0;
+  const cycle = still ? 0 : setInterval(() => apply(THEMES[(n = (n + 1) % THEMES.length)]), 3200);
+
+  // Sections fade in as they scroll into view; things side by side come in one after another.
+  document.querySelectorAll('.bento, .steps').forEach((g) => [...g.children].forEach((c, i) => c.style.setProperty('--d', `${(i % 4) * 0.09}s`)));
+  const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && (e.target.classList.add('in'), io.unobserve(e.target))), { threshold: 0.12 });
+  document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+
+  // Cards: a soft light follows the mouse.
+  document.querySelectorAll('.card').forEach((c) => c.addEventListener('pointermove', (e) => {
+    const r = c.getBoundingClientRect();
+    c.style.setProperty('--mx', `${e.clientX - r.left}px`);
+    c.style.setProperty('--my', `${e.clientY - r.top}px`);
+  }));
+
+  // Scrolling: the progress line, the glow drifting slower than the page, the hero's app picture
+  // tilting flat and growing, its floating cards moving at their own speed, and the word strip.
+  const bar = document.getElementById('progress');
+  const blobs = [...document.querySelectorAll('.blob')];
+  const floats = [...document.querySelectorAll('.stage .float')];
+  const strip = document.getElementById('marquee');
+  let mouseX = 0, mouseY = 0, ticking = false;
+  const frame = () => {
+    ticking = false;
+    const y = scrollY;
+    const max = document.documentElement.scrollHeight - innerHeight;
+    bar.style.transform = `scaleX(${max > 0 ? y / max : 0})`;
+    if (still) return;
+    blobs.forEach((b, i) => (b.style.translate = `0 ${y * (0.25 + i * 0.12)}px`));
+    const t = Math.min(1, y / 520); // 0 at the top, 1 once scrolled past the hero
+    if (innerWidth > 960) {
+      mock.style.transform = `rotateY(${-9 * (1 - t) + mouseX * 4}deg) rotateX(${4 * (1 - t) - mouseY * 3}deg) scale(${1 + t * 0.06}) translateY(${t * -20}px)`;
+    }
+    floats.forEach((f, i) => (f.style.translate = `0 ${y * (i ? -0.18 : 0.12)}px`));
+    strip.style.transform = `translateX(${-(y * 0.35) % (strip.scrollWidth / 2)}px)`;
+  };
+  const kick = () => { if (!ticking) { ticking = true; requestAnimationFrame(frame); } };
+  addEventListener('scroll', kick, { passive: true });
+  addEventListener('resize', kick);
+  // The hero's app picture also leans toward the mouse a little.
+  document.querySelector('.stage').addEventListener('pointermove', (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    mouseX = (e.clientX - r.left) / r.width - 0.5;
+    mouseY = (e.clientY - r.top) / r.height - 0.5;
+    kick();
+  });
+  document.querySelector('.stage').addEventListener('pointerleave', () => { mouseX = mouseY = 0; kick(); });
+  frame();
+
+  // The latest version, next to the download button.
   fetch('https://api.github.com/repos/fadedrreality/nymori/releases/latest')
     .then((r) => (r.ok ? r.json() : null))
     .then((r) => {
       const v = r && /^v?\d+\.\d+\.\d+$/.test(r.tag_name || '') ? r.tag_name.replace(/^v/, '') : '';
-      if (v) document.getElementById('ver').textContent = `Free · Version ${v}`;
+      if (v) document.getElementById('ver').textContent = `v${v}`;
     })
     .catch(() => {});
 </script>
