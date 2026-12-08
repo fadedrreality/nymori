@@ -1,4 +1,4 @@
-const { app, BaseWindow, BrowserWindow, WebContentsView, ipcMain, shell, nativeTheme, dialog, screen, clipboard } = require('electron');
+const { app, BaseWindow, BrowserWindow, WebContentsView, ipcMain, shell, nativeTheme, dialog, screen, clipboard, globalShortcut } = require('electron');
 const path = require('path');
 if (!app.commandLine.hasSwitch('user-data-dir')) {
   const fs = require('fs');
@@ -34,6 +34,7 @@ const SHELL_DIR = path.join(__dirname, 'shell');
 if (DEV) app.commandLine.appendSwitch('remote-debugging-port', '9229');
 if (store.get('perf')?.gpu === false) app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('js-flags', '--expose-gc');
+app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling');
 
 app.userAgentFallback = app.userAgentFallback.replace(/\s(nymori|Electron)\/\S+/gi, '');
 
@@ -54,6 +55,16 @@ if (!app.requestSingleInstanceLock()) {
     win.focus();
   });
   app.whenReady().then(start);
+}
+
+const MEDIA_KEYS = { MediaPlayPause: 'player.toggle', MediaNextTrack: 'player.next', MediaPreviousTrack: 'player.prev' };
+function registerMediaKeys() {
+  for (const [key, id] of Object.entries(MEDIA_KEYS)) {
+    if (globalShortcut.isRegistered(key)) continue;
+    globalShortcut.register(key, () => {
+      if (sc && !sc.webContents.isDestroyed()) sc.webContents.send('shortcuts:run', id);
+    });
+  }
 }
 
 async function start() {
@@ -79,6 +90,7 @@ async function start() {
   cloud.init({ store, collect: collectBackup, apply: applyBackup }).catch(() => {});
   nativeTheme.themeSource = content.getTheme(store.get('theme'))?.scheme || 'dark';
   createMainWindow({ hidden: !!splash });
+  registerMediaKeys();
   overlay.init({
     lyricsWanted: (on) => sc && !sc.webContents.isDestroyed() && sc.webContents.send('overlay:lyrics', on),
     changed: (s) => broadcastUi('overlay:settings', s),
