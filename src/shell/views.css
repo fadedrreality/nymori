@@ -402,3 +402,9 @@ a.sub:hover { color: var(--tx); text-decoration: underline; }
 .atp-add.is-on { background: color-mix(in srgb, var(--ac) 18%, transparent); color: var(--ac); }
 .atp-add.is-wait { opacity: .7; cursor: progress; }
 .atp-add:disabled { cursor: default; }
+
+.t-body.s-solo { grid-template-columns: minmax(0, 1fr); }
+.t-artist.is-plain { cursor: default; font-weight: 600; color: var(--mu); }
+.t-artist.is-plain:hover { text-decoration: none; }
+.l-ctx { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font-size: 11px; color: var(--mu); }
+.l-ctx svg { width: 12px; height: 12px; fill: currentColor; }

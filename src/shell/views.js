@@ -784,11 +784,11 @@ const SET_PATH = /^\/([^/]+)\/sets\/([^/]+)(\/s-[A-Za-z0-9]+)?\/?$/;
 const isSetPath = (p) => SET_PATH.test(p) && !NOT_PERSON.test(p);
 const pathOf = (u) => (u || '').replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0];
 const SET_SEL = {
-  like: '.listenEngagement__footer .sc-button-like',
+  like: '.listenEngagement__footer .sc-button-like, .systemPlaylistDetails__controls .sc-button-like',
   repost: '.listenEngagement__footer .sc-button-repost',
-  queue: '.listenEngagement__footer .sc-button-queue',
+  queue: '.listenEngagement__footer .sc-button-queue, .systemPlaylistDetails__controls .sc-button-queue',
   follow: '.l-about-left .sc-button-follow, .userBadge .sc-button-follow',
-  play: '.fullListenHero .sc-button-play',
+  play: '.fullListenHero .sc-button-play, .systemPlaylistHero .sc-button-play',
 };
 const setBtn = (kind) => document.querySelector(SET_SEL[kind]);
 const SET_LABEL = { album: 'Album', ep: 'EP', single: 'Single', compilation: 'Compilation' };
@@ -895,7 +895,166 @@ function readPlaylist() {
   };
 }
 
+const MIX_PATH = /^\/discover\/sets\/[^/]+\/?$/;
+const bgOf = (n) => /url\(["']?(.*?)["']?\)/.exec(n?.style.backgroundImage || '')?.[1] || '';
+const smallArt = (d) => (d.artwork_url || d.user?.avatar_url || '').replace(/-large\./, '-t200x200.');
+function readMix() {
+  const hero = document.querySelector('.systemPlaylistHero');
+  const title = txt(hero?.querySelector('.fullHero__titleTextText') || hero?.querySelector('.fullHero__titleTextLineBig'));
+  if (!title) return null;
+  const details = scDetails();
+  const tracks = [...document.querySelectorAll('.systemPlaylistTrackList__item')].map((li, i) => {
+    const a = li.querySelector('.trackItem__trackTitle');
+    const u = li.querySelector('.trackItem__username');
+    const href = hrefOf(a);
+    const path = pathOf(href);
+    const d = details.get(path) || {};
+    return {
+      i,
+      id: d.id,
+      title: d.title || txt(a),
+      href,
+      url: noSecret(d.permalink_url || location.origin + path),
+      art: smallArt(d) || artOf(li),
+      sub: d.user?.username || txt(u),
+      subHref: hrefOf(u),
+      genre: (d.genre || '').trim(),
+      plays: num(d.playback_count),
+      likes: num(d.likes_count),
+      dur: num(d.full_duration || d.duration),
+      blocked: !!li.querySelector('.trackItem.m-blocked, .trackItem.m-unavailable'),
+    };
+  }).filter((t) => t.href);
+  if (!tracks.length && !document.querySelector('.systemPlaylistTrackList')) return null;
+  const like = setBtn('like');
+  return {
+    kind: 'set',
+    mix: true,
+    id: location.pathname,
+    href: location.pathname,
+    url: location.origin + location.pathname,
+    link: location.origin + location.pathname,
+    title,
+    label: /station/i.test(location.pathname) ? 'Station' : 'Mix',
+    art: bgOf(hero.querySelector('.fullHero__artwork span.sc-artwork, span.sc-artwork')).replace(/-t\d+x\d+\./, '-t500x500.'),
+    private: false,
+    artist: { name: txt(hero.querySelector('.fullHero__titleTextLineSmall')), href: '' },
+    mine: false,
+    count: undefined,
+    dur: undefined,
+    likes: undefined,
+    reposts: undefined,
+    description: '',
+    tags: [],
+    liked: isOn(like),
+    reposted: false,
+    canLike: !!like,
+    canRepost: false,
+    canQueue: !!setBtn('queue'),
+    canFollow: false,
+    tracks,
+  };
+}
+
+const notSide = (n) => !n.closest('.l-sidebar-right, .sidebarModule, .listenNetworkSidebar, .systemPlaylistHero');
+const inContent = (sel) => [...document.querySelectorAll(`#content ${sel}`)].filter(notSide);
+function readSound(s, details) {
+  const t = s.querySelector('.soundTitle__title');
+  const u = s.querySelector('.soundTitle__username');
+  const href = hrefOf(t);
+  const d = details.get(pathOf(href)) || {};
+  const by = s.querySelector('.soundContext__usernameLink');
+  const owner = d.user?.permalink_url ? pathOf(d.user.permalink_url) : hrefOf(u);
+  const set = s.classList.contains('playlist');
+  return {
+    href,
+    title: d.title || txt(t),
+    sub: d.user?.username || txt(s.querySelector('.soundTitle__usernameText')),
+    subHref: hrefOf(u),
+    art: smallArt(d) || artOf(s.querySelector('.sound__artwork')),
+    kind: set ? (d.is_album ? 'Album' : 'Playlist') : 'Track',
+    genre: (d.genre || '').trim() || undefined,
+    plays: num(d.playback_count),
+    likes: num(d.likes_count),
+    dur: num(d.full_duration || d.duration),
+    tracks: num(d.track_count),
+    year: set ? /^\d{4}/.exec(d.release_date || d.display_date || d.created_at || '')?.[0] : undefined,
+    repost: by && owner && hrefOf(by) !== owner ? txt(by) : '',
+    playable: true,
+  };
+}
+function readPerson(b, details) {
+  const a = b.querySelector('.userBadgeListItem__heading');
+  const href = hrefOf(a);
+  const d = details.get(href) || {};
+  const f = num(d.followers_count);
+  return {
+    href,
+    title: d.username || txt(a),
+    sub: f === undefined ? '' : `${count(f)} ${f === 1 ? 'follower' : 'followers'}`,
+    art: (d.avatar_url || '').replace(/-large\./, '-t300x300.') || artOf(b),
+    round: true,
+    verified: !!d.verified,
+  };
+}
+const TAB_LABEL = {
+  library: 'Overview', likes: 'Likes', sets: 'Playlists', albums: 'Albums', stations: 'Stations', following: 'Following',
+  followers: 'Followers', history: 'History', comments: 'Comments', recommended: 'Related tracks', reposts: 'Reposts',
+  tracks: 'Tracks', 'popular-tracks': 'Popular', playlists: 'Playlists',
+};
+const nameOf = (path, details) => details.get(path)?.username || decodeURIComponent(path.slice(1));
+const LIST_PAGES = [
+  { re: /^\/(feed|stream)\/?$/, head: () => ['Feed', 'New from people you follow'] },
+  { re: /^\/you\/history\/?$/, head: () => ['History', 'What you’ve played lately'] },
+  { re: /^\/you\/following\/?$/, head: () => ['Following', 'People you follow'] },
+  { re: /^\/you\/stations\/?$/, head: () => ['Stations', 'Stations you’ve liked'] },
+  { re: /^\/charts(\/[^/]+)*\/?$/, head: () => ['Charts', 'What’s big on SoundCloud right now'] },
+  { re: /^\/tags\/([^/]+)(\/[^/]+)?\/?$/, head: (m) => [`#${decodeURIComponent(m[1])}`, 'Tracks with this tag'] },
+  {
+    re: /^\/([^/]+)\/sets\/([^/]+)\/(likes|reposts)\/?$/,
+    head: (m, d) => [m[3] === 'likes' ? 'Liked by' : 'Reposted by', details(d, `/${m[1]}/sets/${m[2]}`)],
+  },
+  {
+    re: /^\/([^/]+)\/([^/]+)\/(recommended|sets|likes|reposts)\/?$/,
+    guard: NOT_ARTIST,
+    head: (m, d) => [{ recommended: 'Related tracks', sets: 'In playlists', likes: 'Liked by', reposts: 'Reposted by' }[m[3]], details(d, `/${m[1]}/${m[2]}`)],
+  },
+  {
+    re: /^\/([^/]+)\/(likes|followers|following)\/?$/,
+    guard: NOT_PERSON,
+    head: (m, d) => {
+      const n = nameOf(`/${m[1]}`, d);
+      return [{ likes: `Liked by ${n}`, followers: `${n}’s followers`, following: `Followed by ${n}` }[m[2]], ''];
+    },
+  },
+];
+function details(d, path) {
+  const a = d.get(path);
+  return a ? `${a.title}${a.user?.username ? ` · ${a.user.username}` : ''}` : '';
+}
+const listPage = (p) => LIST_PAGES.find((x) => x.re.test(p) && !x.guard?.test(p));
+function readList() {
+  const page = listPage(location.pathname);
+  if (!page) return null;
+  const d = scDetails();
+  const [title, sub] = page.head(page.re.exec(location.pathname), d);
+  const tracks = inContent('.sound').filter((s) => !s.parentElement.closest('.sound')).map((s) => readSound(s, d)).filter((t) => t.href && t.title);
+  const people = inContent('.userBadgeListItem').map((b) => readPerson(b, d)).filter((p) => p.href && p.title);
+  const shelves = readShelves('#content .mixedSelectionModule', '.mixedSelectionModule__titleText');
+  const tiles = inContent('.playableTile').filter((t) => !t.closest('.mixedSelectionModule')).map(readTile).filter((i) => i.href && i.title);
+  const tabs = inContent('.g-tabs-link').map((a) => {
+    const href = hrefOf(a);
+    const seg = href.split('?')[0].replace(/\/$/, '').split('/').pop();
+    const label = /^\/tags\/[^/]+\/?$/.test(href.split('?')[0]) ? 'New' : TAB_LABEL[seg] || txt(a);
+    return { label, href, on: a.classList.contains('active') || href.split('?')[0] === location.pathname };
+  }).filter((t) => t.href);
+  const empty = !tracks.length && !people.length && !shelves.length && !tiles.length;
+  if (empty && (!document.querySelector('#content .lazyLoadingList') || document.querySelector('#content .loading, #content .sc-loading'))) return null;
+  return { kind: 'list', title, sub, tabs, tracks, people, shelves, tiles };
+}
+
 const ROUTES = [
+  { match: MIX_PATH, read: readMix },
   { match: /^\/(discover)?\/?$/, read: readHome },
   { match: /^\/search(\/(sounds|people|albums|sets))?\/?$/, read: readSearch },
   { match: /^\/you\/library\/?$/, read: readLibrary },
@@ -905,12 +1064,13 @@ const ROUTES = [
   { match: { test: isSetPath }, read: readPlaylist },
   { match: { test: isProfilePath }, read: readProfile },
   { match: { test: isTrackPath }, read: readTrack },
+  { match: { test: (p) => !!listPage(p) }, read: readList },
 ];
 
 function scItem(href) {
   for (const a of document.querySelectorAll(`a[href="${CSS.escape(href)}"]`)) {
     if (host.contains(a)) continue;
-    const item = a.closest('.playableTile, .sound, .searchList__item, .userItem, .soundBadge');
+    const item = a.closest('.playableTile, .sound, .searchList__item, .userItem, .soundBadge, .trackItem');
     if (item) return item;
   }
   return null;
@@ -1675,7 +1835,7 @@ const isNow = (url) => {
 };
 function setItem(t) {
   const same = (li) => noSecret(pathOf(li?.querySelector('.trackItem__trackTitle')?.getAttribute('href'))) === noSecret(t.href);
-  const items = [...document.querySelectorAll('.trackList__item')];
+  const items = [...document.querySelectorAll('.trackList__item, .systemPlaylistTrackList__item')];
   return same(items[t.i]) ? items[t.i] : items.find(same) || null;
 }
 let setStarting = null;
@@ -1729,7 +1889,8 @@ function setHero(m) {
   });
   const artist = el('a', 't-artist', m.artist.name);
   if (m.artist.verified) artist.appendChild(icon(VERIFIED));
-  artist.addEventListener('click', () => go(m.artist.href));
+  if (m.artist.href) artist.addEventListener('click', () => go(m.artist.href));
+  else artist.classList.add('is-plain');
   const meta = [m.count === undefined ? '' : `${m.count.toLocaleString()} ${m.count === 1 ? 'track' : 'tracks'}`, clock(m.dur), dateOf(m.date)].filter(Boolean).join(' · ');
   const eyebrow = el('span', 'hero-eyebrow', m.label);
   if (m.private) eyebrow.append(el('span', 's-private', icon(LOCK), 'Private'));
@@ -1811,10 +1972,53 @@ function renderSet(m) {
   const list = el('div', 'rows s-list', listHead(true));
   m.tracks.forEach((t) => list.appendChild(keep(`s|${t.i}|${JSON.stringify(t)}`, () => setRow(t))));
   if (!m.tracks.length) list.appendChild(el('p', 'v-sub no-match', m.mine ? 'Nothing here yet. Add songs from any track page.' : 'Nothing here yet.'));
+  if (m.mix) return [setHero(m), el('div', 't-body s-solo', el('div', 't-main', list))];
   const side = el('aside', 't-side', artistCard(m));
   const about = aboutCard(m);
   if (about) side.appendChild(about);
   return [setHero(m), el('div', 't-body', el('div', 't-main', list), side)];
+}
+
+function listChips(tabs) {
+  const chips = el('div', 'chips');
+  for (const t of tabs) {
+    const c = el('button', `chip ${t.on ? 'is-on' : ''}`.trim(), t.label);
+    c.type = 'button';
+    c.addEventListener('click', () => go(t.href));
+    chips.appendChild(c);
+  }
+  return chips;
+}
+function renderList(m) {
+  const out = [header(m.title, m.sub)];
+  if (m.tabs.length > 1) out.push(listChips(m.tabs));
+  for (const s of m.shelves) out.push(shelf(s));
+  if (m.tiles.length) {
+    const grid = el('div', 'grid');
+    for (const t of m.tiles) grid.appendChild(keep(`c|${JSON.stringify(t)}`, () => card(t)));
+    out.push(m.tracks.length ? el('section', 'shelf', el('div', 'shelf-head', el('h2', '', 'Recently played')), grid) : grid);
+  }
+  if (m.people.length) {
+    const grid = el('div', 'grid people');
+    for (const p of m.people) grid.appendChild(keep(`p|${JSON.stringify(p)}`, () => card(p)));
+    out.push(grid);
+  }
+  if (m.tracks.length) {
+    const list = el('div', 'rows', listHead(true));
+    m.tracks.forEach((t, i) =>
+      list.appendChild(
+        keep(`t|${i}|${JSON.stringify(t)}`, () => {
+          const r = listRow(t, i, t.kind === 'Track');
+          if (t.kind !== 'Track') r.querySelector('.info').appendChild(el('span', 'l-ctx', t.kind));
+          if (t.repost) r.querySelector('.info').appendChild(el('span', 'l-ctx', icon('repeat'), t.repost));
+          return r;
+        })
+      )
+    );
+    out.push(m.tiles.length ? el('section', 'shelf', el('div', 'shelf-head', el('h2', '', 'Tracks')), list) : list);
+  }
+  if (!m.tracks.length && !m.people.length && !m.shelves.length && !m.tiles.length) out.push(el('div', 'empty', el('p', '', 'Nothing here yet.')));
+  return out;
 }
 
 function paintSet() {
@@ -1843,6 +2047,7 @@ function paintSet() {
 const RENDER = {
   track: renderTrack,
   set: renderSet,
+  list: renderList,
   profile: renderProfile,
   home(m) {
     return [header(greeting(), 'Fresh picks from SoundCloud, for you.'), ...m.sections.map(shelf)];
@@ -1997,6 +2202,10 @@ function update() {
   paintPlaying();
   paintTrack();
   paintSet();
+  if ((model.kind === 'list' || model.mix) && !warming && view.scrollHeight - view.clientHeight - view.scrollTop < 600 && document.querySelector('#content .lazyLoadingList')) {
+    scrollTo(0, scMax());
+    dispatchEvent(new Event('scroll'));
+  }
   if (json.includes('"art":""')) warmImages(key);
 }
 setInterval(update, 400);
