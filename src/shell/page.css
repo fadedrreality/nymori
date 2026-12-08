@@ -80,7 +80,7 @@ html.cw-shell .l-container.l-content { padding-top: 12px !important; }
 
 html.cw-shell #app .l-container {
   width: auto !important;
-  max-width: 1440px !important;
+  max-width: none !important;
   padding-left: 32px !important;
   padding-right: 32px !important;
   margin-left: auto !important;

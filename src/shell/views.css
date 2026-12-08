@@ -6,7 +6,7 @@
 .view[hidden] { display: none; }
 .bar-cover { top: 0; left: 0; right: 0; height: var(--cw-top, 0px); background: var(--bg); pointer-events: none !important; }
 .bar-cover[hidden] { display: none; }
-.v-page { max-width: 1400px; margin: 0 auto; padding: 26px 36px calc(var(--cw-bottom, 0px) + 40px); }
+.v-page { margin: 0; padding: 26px 36px calc(var(--cw-bottom, 0px) + 40px); }
 .v-page.enter { animation: v-in .25s ease; }
 @keyframes v-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 

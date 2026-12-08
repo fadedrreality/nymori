@@ -1,4 +1,3 @@
-.admin .apage { max-width: 1100px; }
 .ahead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
 .atitle h1 { margin: 0; font-size: 28px; letter-spacing: -.02em; }
 .atitle p { margin: 4px 0 0; color: var(--mu); }
