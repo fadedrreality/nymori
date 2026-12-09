@@ -534,11 +534,12 @@ async function saveFavorites(request, env) {
 async function connections(env, me) {
   const { results } = await env.DB.prepare(
     `SELECT f.from_id, f.to_id, f.accepted, f.created AS since, u.id, u.username, u.display_name, u.avatar,
-       p.share_activity, pr.url, pr.title, pr.artist, pr.artwork, pr.playing, pr.updated
+       p.share_activity, pr.url, pr.title, pr.artist, pr.artwork, pr.playing, pr.updated, l.sc_id
      FROM friends f
      JOIN users u ON u.id = CASE WHEN f.from_id = ?1 THEN f.to_id ELSE f.from_id END
      LEFT JOIN profiles p ON p.user_id = u.id
      LEFT JOIN presence pr ON pr.user_id = u.id
+     LEFT JOIN sc_links l ON l.user_id = u.id AND l.verified = 1 AND l.shown = 1
      WHERE (f.from_id = ?1 OR f.to_id = ?1) AND u.banned = 0`
   ).bind(me).all();
   return results;
@@ -550,7 +551,7 @@ async function listFriends(request, env) {
   const person = (r, env) => ({ ...publicUser(r, env), admin: undefined });
   const friends = [], incoming = [], outgoing = [];
   for (const r of rows) {
-    if (r.accepted) friends.push({ ...person(r, env), nowPlaying: r.share_activity !== 0 ? presenceOut(r) : null });
+    if (r.accepted) friends.push({ ...person(r, env), nowPlaying: r.share_activity !== 0 ? presenceOut(r) : null, sc: r.sc_id || undefined });
     else if (r.to_id === me.user.id) incoming.push({ ...person(r, env), since: r.since });
     else outgoing.push({ ...person(r, env), since: r.since });
   }

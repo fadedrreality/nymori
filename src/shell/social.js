@@ -217,6 +217,62 @@ async function loadFriends() {
   return friendsData;
 }
 
+const LIKES_EVERY = 10 * 60000;
+const likes = { map: new Map(), v: 0, key: '', at: 0, busy: false };
+const scPath = (u) => {
+  try {
+    const x = new URL(u);
+    return x.hostname === 'soundcloud.com' ? x.pathname.replace(/\/$/, '').toLowerCase() : '';
+  } catch {
+    return '';
+  }
+};
+async function loadFriendLikes() {
+  const linked = account?.signedIn && friendsData ? friendsData.friends.filter((f) => /^\d{1,20}$/.test(f.sc || '')) : [];
+  const key = linked.map((f) => `${f.id}:${f.sc}:${f.name}:${f.avatar}`).join('|');
+  if (likes.busy || (key === likes.key && Date.now() - likes.at < LIKES_EVERY)) return;
+  if (!linked.length) {
+    if (likes.map.size) likes.v++;
+    likes.map = new Map();
+    likes.key = key;
+    return;
+  }
+  if (!scClientId) {
+    for (const e of performance.getEntriesByType('resource')) {
+      const m = /^https:\/\/api-v2\.soundcloud\.com\/[^#]*[?&]client_id=([\w-]+)/.exec(e.name);
+      if (m) scClientId = m[1];
+    }
+    if (!scClientId) return;
+  }
+  likes.busy = true;
+  const map = new Map();
+  try {
+    for (const f of linked) {
+      try {
+        const r = await fetch(`https://api-v2.soundcloud.com/users/${f.sc}/track_likes?${new URLSearchParams({ limit: '200', client_id: scClientId })}`);
+        if (!r.ok) continue;
+        const who = { id: f.id, name: f.name, avatar: f.avatar };
+        for (const x of (await r.json()).collection || []) {
+          const path = scPath(x?.track?.permalink_url);
+          if (!path) continue;
+          if (!map.has(path)) map.set(path, []);
+          map.get(path).push(who);
+        }
+      } catch {}
+    }
+    likes.map = map;
+    likes.key = key;
+    likes.at = Date.now();
+    likes.v++;
+  } finally {
+    likes.busy = false;
+  }
+}
+socialHooks.likedBy = (path) => likes.map.get(String(path || '').replace(/[?#].*$/, '').replace(/\/$/, '').toLowerCase()) || [];
+socialHooks.likesVersion = () => likes.v;
+socialHooks.openProfile = (id) => openSocial({ page: 'profile', id });
+setInterval(() => !document.hidden && loadFriendLikes(), 5000);
+
 let refreshing = null;
 function refresh() {
   if (refreshing || !account?.signedIn) return refreshing;

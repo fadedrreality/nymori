@@ -2131,6 +2131,59 @@ function paintPlaying() {
   }
 }
 
+const friendImg = (u) => {
+  const i = el('img');
+  i.alt = '';
+  i.referrerPolicy = 'no-referrer';
+  if (/^https:\/\/cdn\.discordapp\.com\//.test(u.avatar || '')) i.src = u.avatar;
+  return i;
+};
+const likedLine = (who) => {
+  const names = who.slice(0, 2).map((u) => u.name);
+  const more = who.length - names.length;
+  return `Liked by ${names.join(names.length === 2 && !more ? ' and ' : ', ')}${more ? ` and ${more} other${more === 1 ? '' : 's'}` : ''}`;
+};
+function friendStack(who, max, more = true) {
+  const box = el('span', 'flk');
+  who.slice(0, max).forEach((u) => box.appendChild(friendImg(u)));
+  if (more && who.length > max) box.appendChild(el('b', '', `+${who.length - max}`));
+  box.title = likedLine(who);
+  return box;
+}
+function heroLikes(who) {
+  const line = el('div', 't-liked', friendStack(who, 4));
+  const text = el('span', '', 'Liked by ');
+  const shown = who.slice(0, 3);
+  shown.forEach((u, i) => {
+    const a = el('a', '', u.name);
+    a.addEventListener('click', () => socialHooks.openProfile?.(u.id));
+    text.append(a, i < shown.length - 2 ? ', ' : i === shown.length - 2 ? (who.length > 3 ? ', ' : ' and ') : '');
+  });
+  if (who.length > 3) text.append(` and ${who.length - 3} more`);
+  line.appendChild(text);
+  return line;
+}
+function paintFriendLikes() {
+  if (!socialHooks.likedBy) return;
+  const v = String(socialHooks.likesVersion());
+  for (const n of view.querySelectorAll('.card[data-href], .row[data-href], .s-row[data-url]')) {
+    if (n.dataset.flk === v) continue;
+    n.dataset.flk = v;
+    n.querySelector('.cover > .flk')?.remove();
+    const path = n.dataset.href || (n.dataset.url || '').replace(/^https:\/\/soundcloud\.com/, '');
+    const who = socialHooks.likedBy(path);
+    const cover = n.querySelector('.cover');
+    if (who.length && cover) cover.appendChild(n.classList.contains('card') ? friendStack(who, 3) : friendStack(who, 2, false));
+  }
+  const text = lastModel?.kind === 'track' ? view.querySelector('.t-hero .t-text') : null;
+  if (text && text.dataset.flk !== v + location.pathname) {
+    text.dataset.flk = v + location.pathname;
+    text.querySelector('.t-liked')?.remove();
+    const who = socialHooks.likedBy(location.pathname);
+    if (who.length) text.appendChild(heroLikes(who));
+  }
+}
+
 let scOwnFor = '';
 let lastKey = '';
 let lastJson = '';
@@ -2201,6 +2254,7 @@ function update() {
   lastJson = json;
   lastModel = model;
   paintPlaying();
+  paintFriendLikes();
   paintTrack();
   paintSet();
   if ((model.kind === 'list' || model.mix) && !warming && view.scrollHeight - view.clientHeight - view.scrollTop < 600 && document.querySelector('#content .lazyLoadingList')) {
