@@ -209,6 +209,7 @@ async function loadFriends() {
   if (!account?.signedIn) return (friendsData = null);
   friendsData = await S.call('friends');
   paintHomeShelf();
+  paintPanel();
   const n = friendsData.incoming.length;
   if (n !== socialHooks.badge) {
     socialHooks.badge = n;
@@ -285,7 +286,7 @@ function refresh() {
 let lastPoll = 0;
 setInterval(() => {
   if (!account?.signedIn || document.hidden) return;
-  const every = sv.hidden && !homeShelf.isConnected ? 120000 : 30000;
+  const every = sv.hidden && !homeShelf.isConnected && fpanel.hidden ? 120000 : 30000;
   if (Date.now() - lastPoll >= every) {
     lastPoll = Date.now();
     refresh();
@@ -300,6 +301,7 @@ function setAccount(a) {
     me = null;
     friendsData = null;
     paintHomeShelf();
+    paintPanel();
     socialHooks.badge = 0;
     markActive();
     if (now) refresh();
@@ -603,6 +605,84 @@ socialHooks.homeShelf = () => {
   return homeShelf;
 };
 setInterval(() => homeShelf.isConnected && paintHomeShelf(), 30000);
+
+const FP_KEY = 'nymori:shell:friendPanel';
+const fpList = el('div', 'fp-list');
+const fpClose = btn('fp-x', 'close', 'Close friend activity', () => setPanel(false));
+const fpFind = el('button', 'fp-find', icon('search'), el('span', '', 'Find friends'));
+fpFind.type = 'button';
+fpFind.addEventListener('click', () => openSocial());
+const fpanel = el('aside', 'fpanel', el('div', 'fp-head', txt('h2', '', 'Friend activity'), fpClose), fpList, fpFind);
+fpanel.setAttribute('part', 'friend-panel');
+fpanel.hidden = true;
+app.append(fpanel);
+const fpBtn = btn('fp-btn', 'friends', 'Friend activity', () => setPanel(fpanel.hidden));
+top.querySelector('.ib.swap')?.before(fpBtn);
+let fpKey = '';
+function setPanel(on) {
+  fpanel.hidden = !on;
+  fpBtn.classList.toggle('on', on);
+  app.classList.toggle('fp-open', on);
+  document.documentElement.classList.toggle('cw-fp', on);
+  localStorage.setItem(FP_KEY, on ? '1' : '0');
+  if (on) {
+    paintPanel();
+    if (account?.signedIn) refresh();
+  }
+}
+function fpRow(u) {
+  const np = u.nowPlaying && trackOf(u.nowPlaying) ? u.nowPlaying : null;
+  const face = el('button', `fp-face${np?.playing ? ' live' : ''}`, avatar(u));
+  face.type = 'button';
+  face.title = `${u.name}'s profile`;
+  face.addEventListener('click', () => openSocial({ page: 'profile', id: u.id }));
+  const name = el('button', 'fp-name', txt('b', '', u.name), np ? txt('span', np.playing ? 'fp-when live' : 'fp-when', np.playing ? 'now' : ago(np.since)) : null);
+  name.type = 'button';
+  name.addEventListener('click', () => openSocial({ page: 'profile', id: u.id }));
+  const info = el('div', 'fp-info', name);
+  const row = el('div', `fp-row${np ? '' : ' idle'}`, face, info);
+  if (!np) {
+    info.append(txt('span', 'fp-sub', 'Not listening'));
+    return row;
+  }
+  const track = el('button', 'fp-track', txt('span', 'fp-ttl', np.title), txt('span', 'fp-sub', np.artist));
+  track.type = 'button';
+  track.title = `${np.title} · ${np.artist}`;
+  track.addEventListener('click', () => openTrack(np.url));
+  const play = el('button', 'pb sm', icon('play'));
+  play.type = 'button';
+  play.title = 'Play it too';
+  play.addEventListener('click', () => playUrl(np.url));
+  info.append(track);
+  row.append(el('div', 'cover sm fp-art', img(np.artwork), play));
+  return row;
+}
+function paintPanel() {
+  if (fpanel.hidden) return;
+  const f = account?.signedIn ? friendsData : null;
+  const list = f?.friends || [];
+  const key = !account?.signedIn
+    ? 'out'
+    : !f
+      ? 'loading'
+      : JSON.stringify(list.map((u) => [u.id, u.name, u.avatar, u.nowPlaying && [u.nowPlaying.url, u.nowPlaying.playing, u.nowPlaying.playing ? 0 : ago(u.nowPlaying.since)]]));
+  if (key === fpKey) return;
+  fpKey = key;
+  fpFind.hidden = !account?.signedIn;
+  if (!account?.signedIn) {
+    const b = el('button', 'fp-find', icon('user'), el('span', '', 'Sign in'));
+    b.type = 'button';
+    b.addEventListener('click', () => openSocial());
+    return fpList.replaceChildren(el('p', 'fp-empty', 'Sign in with Discord to see what your friends are listening to.'), b);
+  }
+  if (!f) return fpList.replaceChildren(txt('p', 'fp-empty', 'Loading…'));
+  if (!list.length) return fpList.replaceChildren(txt('p', 'fp-empty', 'Add friends to see what they’re listening to.'));
+  const rank = (u) => (u.nowPlaying && trackOf(u.nowPlaying) ? (u.nowPlaying.playing ? 0 : 1) : 2);
+  const sorted = [...list].sort((a, b) => rank(a) - rank(b) || (b.nowPlaying?.since || 0) - (a.nowPlaying?.since || 0) || a.name.localeCompare(b.name));
+  fpList.replaceChildren(...sorted.map(fpRow));
+}
+setInterval(paintPanel, 30000);
+if (localStorage.getItem(FP_KEY) === '1') setPanel(true);
 
 function section(title, ...kids) {
   return el('section', 'shelf', el('div', 'shelf-head', txt('h2', '', title)), ...kids);

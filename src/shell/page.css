@@ -1,6 +1,8 @@
 html.cw-layout-dock  { --cw-top: 56px; --cw-left: 240px; --cw-right: 0px;   --cw-bottom: 84px; }
 html.cw-layout-float { --cw-top: 64px; --cw-left: 0px;   --cw-right: 0px;   --cw-bottom: 108px; }
 html.cw-layout-panel { --cw-top: 48px; --cw-left: 72px;  --cw-right: 340px; --cw-bottom: 0px; }
+html.cw-fp.cw-layout-dock, html.cw-fp.cw-layout-float { --cw-right: 300px; }
+html.cw-fp.cw-layout-panel { --cw-right: 640px; }
 
 html.cw-shell.cw-sc .header,
 html.cw-shell .announcements,

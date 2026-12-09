@@ -318,7 +318,7 @@ input.vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height:
 .app[data-layout="float"] .tabs .item.active svg, .app[data-layout="float"] .tabs .item.active .letter { color: var(--bg); }
 .app[data-layout="float"] .search { width: min(320px, 26vw); }
 .app[data-layout="float"] .player {
-  left: 50%; bottom: 16px; transform: translateX(-50%); width: min(980px, calc(100% - 32px)); height: 76px;
+  left: calc(50% - var(--cw-right, 0px) / 2); bottom: 16px; transform: translateX(-50%); width: min(980px, calc(100% - var(--cw-right, 0px) - 32px)); height: 76px;
   padding: 0 14px 0 10px; border-radius: calc(var(--rd) + 8px);
   grid-template-columns: minmax(160px, 1fr) minmax(280px, 520px) minmax(160px, 1fr); gap: 18px;
   background: var(--glass); backdrop-filter: blur(var(--blur)) saturate(1.3);
@@ -345,7 +345,7 @@ input.vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height:
 .app[data-layout="panel"] .user { border: 0; }
 .app[data-layout="panel"] .user .me, .app[data-layout="panel"] .user .signin { width: 48px; height: 48px; padding: 0; justify-content: center; }
 .app[data-layout="panel"] .player {
-  right: 0; top: var(--cw-top); bottom: 0; width: var(--cw-right); padding: 22px 24px 20px;
+  right: 0; top: var(--cw-top); bottom: 0; width: 340px; padding: 22px 24px 20px;
   display: flex; flex-direction: column; align-items: stretch; gap: 18px;
   background: var(--sf); border-left: 1px solid var(--bd); border-top-left-radius: var(--rd); border-top: 1px solid var(--bd);
   overflow-y: auto;
