@@ -21,7 +21,7 @@ if (ON_SOUNDCLOUD) try {
   console.error('[nymori] equalizer failed to start', e);
 }
 
-const VERSION = '0.10.12';
+const VERSION = '0.10.13';
 const $ = (sel) => document.querySelector(sel);
 
 const SEL = {
