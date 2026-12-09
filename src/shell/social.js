@@ -208,6 +208,7 @@ async function loadMe() {
 async function loadFriends() {
   if (!account?.signedIn) return (friendsData = null);
   friendsData = await S.call('friends');
+  paintHomeShelf();
   const n = friendsData.incoming.length;
   if (n !== socialHooks.badge) {
     socialHooks.badge = n;
@@ -228,7 +229,7 @@ function refresh() {
 let lastPoll = 0;
 setInterval(() => {
   if (!account?.signedIn || document.hidden) return;
-  const every = sv.hidden ? 120000 : 30000;
+  const every = sv.hidden && !homeShelf.isConnected ? 120000 : 30000;
   if (Date.now() - lastPoll >= every) {
     lastPoll = Date.now();
     refresh();
@@ -242,6 +243,7 @@ function setAccount(a) {
   if (now !== was) {
     me = null;
     friendsData = null;
+    paintHomeShelf();
     socialHooks.badge = 0;
     markActive();
     if (now) refresh();
@@ -499,6 +501,52 @@ function trackCard(t) {
   c.addEventListener('click', () => openTrack(t.url));
   return c;
 }
+
+const homeShelf = el('section', 'shelf s-hfriends');
+homeShelf.hidden = true;
+let homeKey = '';
+function homeFriendCard(u) {
+  const np = u.nowPlaying;
+  const play = el('button', 'pb', icon('play'));
+  play.type = 'button';
+  play.title = 'Play it too';
+  play.addEventListener('click', (e) => {
+    e.stopPropagation();
+    playUrl(np.url);
+  });
+  const who = el('button', 'sub s-hf-who', avatar(u, 'xs'), txt('span', '', u.name), txt('i', '', np.playing ? 'now' : ago(np.since)));
+  who.type = 'button';
+  who.title = `${u.name}'s profile`;
+  who.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openSocial({ page: 'profile', id: u.id });
+  });
+  const c = el('div', `card s-hf${np.playing ? ' live' : ''}`, el('div', 'cover', img(bigArt(np.artwork)), play), txt('div', 'ttl', np.title), who);
+  c.title = `${np.title} · ${np.artist}`;
+  c.addEventListener('click', () => openTrack(np.url));
+  return c;
+}
+function paintHomeShelf() {
+  const live = (account?.signedIn && friendsData?.friends ? friendsData.friends : [])
+    .filter((x) => trackOf(x.nowPlaying))
+    .sort((a, b) => b.nowPlaying.playing - a.nowPlaying.playing || (b.nowPlaying.since || 0) - (a.nowPlaying.since || 0))
+    .slice(0, 12);
+  const key = JSON.stringify(live.map((x) => [x.id, x.name, x.avatar, x.nowPlaying.url, x.nowPlaying.playing, x.nowPlaying.playing ? 0 : ago(x.nowPlaying.since)]));
+  if (key === homeKey) return;
+  homeKey = key;
+  homeShelf.hidden = !live.length;
+  if (!live.length) return homeShelf.replaceChildren();
+  const all = el('button', 'shelf-more', 'See all');
+  all.type = 'button';
+  all.addEventListener('click', () => openSocial());
+  homeShelf.replaceChildren(el('div', 'shelf-head', txt('h2', '', 'Friends are listening to'), all), el('div', 'grid', ...live.map(homeFriendCard)));
+}
+socialHooks.homeShelf = () => {
+  if (account?.signedIn && !friendsData) refresh();
+  paintHomeShelf();
+  return homeShelf;
+};
+setInterval(() => homeShelf.isConnected && paintHomeShelf(), 30000);
 
 function section(title, ...kids) {
   return el('section', 'shelf', el('div', 'shelf-head', txt('h2', '', title)), ...kids);

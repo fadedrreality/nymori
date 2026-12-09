@@ -2050,7 +2050,8 @@ const RENDER = {
   list: renderList,
   profile: renderProfile,
   home(m) {
-    return [header(greeting(), 'Fresh picks from SoundCloud, for you.'), ...m.sections.map(shelf)];
+    const friends = socialHooks.homeShelf?.();
+    return [header(greeting(), 'Fresh picks from SoundCloud, for you.'), ...(friends ? [friends] : []), ...m.sections.map(shelf)];
   },
   library(m) {
     const by = Object.fromEntries(m.cats.map((c) => [c.id, c.items]));
