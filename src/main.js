@@ -144,7 +144,9 @@ function createMainWindow({ hidden = false } = {}) {
   if (ws.maximized) win.maximize();
 
   sc = new WebContentsView({
-    webPreferences: { preload: path.join(__dirname, 'preload-sc.js'), contextIsolation: true, sandbox: true },
+    // Keep SoundCloud's page running at full speed while nymori is in the background,
+    // so media keys (Next, Play) work the same as when the window has focus.
+    webPreferences: { preload: path.join(__dirname, 'preload-sc.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
   });
   sc.setBackgroundColor('#101014');
   win.contentView.addChildView(sc);
