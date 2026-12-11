@@ -202,12 +202,35 @@ function setVolume(v, retry = false) {
   return true;
 }
 
+// SoundCloud sometimes ignores Next while a song is playing right after a skip.
+// Pausing first always works, so if the song hasn't changed, pause and try again.
+let nextCheck = 0;
+function next() {
+  const before = trackKey(readState());
+  const ok = click(SEL.next);
+  clearTimeout(nextCheck);
+  if (!ok || !before) return ok;
+  nextCheck = setTimeout(() => {
+    const s = readState();
+    if (!s || trackKey(s) !== before) return;
+    if (s.playing) click(SEL.play);
+    setTimeout(() => {
+      click(SEL.next);
+      setTimeout(() => {
+        const now = readState();
+        if (now && trackKey(now) !== before && !now.playing) click(SEL.play);
+      }, 800);
+    }, 150);
+  }, 1200);
+  return ok;
+}
+
 const player = {
   getState: () => readState(),
   toggle: () => click(SEL.play),
   play: () => (readState()?.playing ? true : click(SEL.play)),
   pause: () => (readState()?.playing ? click(SEL.play) : true),
-  next: () => click(SEL.next),
+  next,
   prev: () => click(SEL.prev),
   like: () => click(SEL.like),
   shuffle: () => click(SEL.shuffle),
