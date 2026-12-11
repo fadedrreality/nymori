@@ -678,6 +678,11 @@ let volDragging = false;
 function position() {
   if (!state) return 0;
   const p = state.position + (state.playing ? (performance.now() - stamp) / 1000 : 0);
+  if (state.playing) {
+    // Prefer the audio's exact time; SoundCloud's timer text only shows whole seconds.
+    const t = window.__cwVol?.now?.();
+    if (Number.isFinite(t) && Math.abs(t - p) < 3) return Math.min(t, state.duration || t);
+  }
   return Math.min(p, state.duration || p);
 }
 
@@ -688,7 +693,10 @@ function paintRange() {
 let lastArt = '';
 function render(s) {
   const prevKey = state && `${state.url}|${state.title}`;
-  state = s;
+  // SoundCloud's timer lags up to a second behind; don't pull a running clock backwards for that.
+  const was = state ? position() : 0;
+  const keep = s && state?.playing && s.playing && `${s.url}|${s.title}` === prevKey && Math.abs(s.position - was) < 1.5;
+  state = keep ? { ...s, position: Math.max(was, s.position) } : s;
   stamp = performance.now();
   player.classList.toggle('empty', !s);
   app.classList.toggle('playing', !!s?.playing);

@@ -67,6 +67,14 @@
     value: Object.freeze({
       get: () => level,
       isActive: () => active,
+      // Exact play time of the audio that is playing, for a smooth progress bar.
+      now() {
+        for (const ref of seen) {
+          const el = ref.deref();
+          if (el && !el.paused && el.readyState >= 2 && Number.isFinite(el.currentTime)) return el.currentTime;
+        }
+        return null;
+      },
       set(v) {
         level = Math.max(0, Math.min(1, Number(v) || 0));
         gain = level ** 3;
