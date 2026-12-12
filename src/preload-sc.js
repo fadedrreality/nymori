@@ -205,19 +205,26 @@ function setVolume(v, retry = false) {
 // SoundCloud sometimes ignores Next while a song is playing right after a skip.
 // Pausing first always works, so if the song hasn't changed, pause and try again.
 let nextCheck = 0;
+const keyLog = (line) => ipcRenderer.send('keys:log', String(line));
+const brief = (s) => (s ? `"${(s.title || '').slice(0, 40)}" ${s.playing ? 'playing' : 'paused'} ${s.position}/${s.duration}` : 'nothing');
 function next() {
-  const before = trackKey(readState());
+  const s0 = readState();
+  const before = trackKey(s0);
+  const btn = $(SEL.next);
   const ok = click(SEL.next);
+  keyLog(`next: button=${btn ? (btn.disabled || btn.classList.contains('disabled') ? 'disabled' : 'found') : 'MISSING'} on ${brief(s0)}`);
   clearTimeout(nextCheck);
   if (!ok || !before) return ok;
   nextCheck = setTimeout(() => {
     const s = readState();
-    if (!s || trackKey(s) !== before) return;
+    if (!s || trackKey(s) !== before) return keyLog(`next: went to ${brief(s)}`);
+    keyLog(`next: IGNORED, retrying on ${brief(s)}`);
     if (s.playing) click(SEL.play);
     setTimeout(() => {
       click(SEL.next);
       setTimeout(() => {
         const now = readState();
+        keyLog(`next: retry ${trackKey(now) !== before ? 'worked' : 'FAILED'}, now ${brief(now)}`);
         if (now && trackKey(now) !== before && !now.playing) click(SEL.play);
       }, 800);
     }, 150);
@@ -357,6 +364,7 @@ function registerShortcut(extId, def) {
 }
 
 function runShortcut(id) {
+  if (/^player\.(toggle|prev)$/.test(id)) keyLog(`${id} on ${brief(readState())}`);
   try {
     if (PLAYER_RUN[id]) PLAYER_RUN[id]();
     else extShortcuts.get(id)?.run();

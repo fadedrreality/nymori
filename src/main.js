@@ -57,13 +57,28 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(start);
 }
 
+// Small log of media key presses (keys.log in nymori's data folder), to track down skips that don't go through.
+function keyLog(line) {
+  try {
+    const file = path.join(app.getPath('userData'), 'keys.log');
+    if ((fs.statSync(file, { throwIfNoEntry: false })?.size || 0) > 256 * 1024) fs.renameSync(file, file + '.old');
+    fs.appendFileSync(file, `${new Date().toISOString()} ${String(line).slice(0, 300)}\n`);
+  } catch {}
+}
+ipcMain.on('keys:log', (e, line) => {
+  if (sc && e.sender === sc.webContents) keyLog(`page: ${line}`);
+});
+
 const MEDIA_KEYS = { MediaPlayPause: 'player.toggle', MediaNextTrack: 'player.next', MediaPreviousTrack: 'player.prev' };
 function registerMediaKeys() {
   for (const [key, id] of Object.entries(MEDIA_KEYS)) {
     if (globalShortcut.isRegistered(key)) continue;
-    globalShortcut.register(key, () => {
-      if (sc && !sc.webContents.isDestroyed()) sc.webContents.send('shortcuts:run', id);
+    const ok = globalShortcut.register(key, () => {
+      const ready = sc && !sc.webContents.isDestroyed();
+      keyLog(`key ${key}${ready ? '' : ' (no page)'} focused=${!!win?.isFocused()}`);
+      if (ready) sc.webContents.send('shortcuts:run', id);
     });
+    keyLog(`register ${key}: ${ok ? 'ok' : 'FAILED (another app has it)'}`);
   }
 }
 
