@@ -292,6 +292,10 @@ const updateBtn = el('button', 'update', icon('download'), el('span', '', 'Updat
 updateBtn.type = 'button';
 updateBtn.title = 'Restart to install the update';
 updateBtn.addEventListener('click', () => api.installUpdate());
+const swapBtn = btn('swap', 'swap', "Switch to SoundCloud's interface", () => {
+  if (socialHooks.scOwn?.()) socialHooks.leaveScOwn?.();
+  else api.swapUi();
+});
 const top = el(
   'header',
   'top',
@@ -301,11 +305,21 @@ const top = el(
   searchForm,
   el('div', 'drag'),
   updateBtn,
-  btn('swap', 'swap', "Switch to SoundCloud's interface", () => api.swapUi()),
+  swapBtn,
   btn('settings', 'gear', 'Settings (Ctrl+,)', () => api.settings()),
   winCtl
 );
 top.setAttribute('part', 'top');
+
+// While a page shows SoundCloud's own version, this button goes back to nymori's page
+// instead of swapping to SoundCloud's interface on top of it.
+function syncSwapBtn() {
+  const own = !!socialHooks.scOwn?.();
+  const t = own ? "Back to nymori's page" : "Switch to SoundCloud's interface";
+  if (swapBtn.title !== t) swapBtn.title = t;
+  swapBtn.classList.toggle('on', own);
+}
+setInterval(syncSwapBtn, 400);
 
 const navBox = el('nav', 'nav');
 const userBox = el('div', 'user');
@@ -1099,10 +1113,27 @@ document.addEventListener(
   true
 );
 
+// nymori's volume works by turning SoundCloud's own volume up to full and lowering the audio itself.
+// SoundCloud's interface doesn't have that, so carry the loudness over when switching, never jumping louder.
+let shownLayout = null;
 function applyLayout(l) {
+  const toClassic = l === 'classic' && shownLayout && shownLayout !== 'classic';
+  const fromClassic = l !== 'classic' && shownLayout === 'classic';
+  shownLayout = l;
   app.dataset.layout = l;
   host.style.display = l === 'classic' ? 'none' : 'block';
-  fineVol.setActive(l !== 'classic');
+  if (toClassic && !state?.muted) {
+    const fine = fineVol.get();
+    const gain = fine ** 3 * (state?.volume ?? 1);
+    api.cmd('volume', gain > 0 ? Math.max(0.1, Math.floor(gain * 10) / 10) : 0);
+    setTimeout(() => shownLayout === 'classic' && fineVol.setActive(false), 600);
+  } else if (fromClassic && !state?.muted && (state?.volume ?? 1) < 1) {
+    fineVol.set(Math.cbrt(state?.volume ?? 1));
+    fineVol.setActive(true);
+    setTimeout(() => shownLayout !== 'classic' && api.cmd('volume', 1), 300);
+  } else {
+    fineVol.setActive(l !== 'classic');
+  }
 }
 api.on('layout', applyLayout);
 applyLayout(api.layout());

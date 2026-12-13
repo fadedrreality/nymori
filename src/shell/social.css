@@ -227,6 +227,7 @@
 .t-liked a { color: var(--tx); font-weight: 700; cursor: pointer; }
 .t-liked a:hover { text-decoration: underline; }
 .ib.fp-btn.on { color: var(--ac); }
+.ib.swap.on { color: var(--ac); }
 .fpanel { display: flex; flex-direction: column; min-height: 0; background: var(--sf); color: var(--tx); z-index: 5; }
 .fpanel[hidden] { display: none; }
 .app[data-layout="float"] .fpanel { top: calc(var(--cw-top) + 12px); right: 12px; bottom: 16px; width: 276px; border-radius: calc(var(--rd) + 8px); border: 1px solid color-mix(in srgb, var(--tx) 10%, transparent); background: var(--glass); backdrop-filter: blur(var(--blur)) saturate(1.3); }

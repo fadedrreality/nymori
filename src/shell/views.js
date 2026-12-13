@@ -2185,6 +2185,11 @@ function paintFriendLikes() {
 }
 
 let scOwnFor = '';
+socialHooks.scOwn = () => !!scOwnFor && scOwnFor === location.href && app.dataset.layout !== 'classic';
+socialHooks.leaveScOwn = () => {
+  scOwnFor = '';
+  update();
+};
 let lastKey = '';
 let lastJson = '';
 let lastModel = null;
