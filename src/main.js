@@ -34,7 +34,6 @@ const SHELL_DIR = path.join(__dirname, 'shell');
 if (DEV) app.commandLine.appendSwitch('remote-debugging-port', '9229');
 if (store.get('perf')?.gpu === false) app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('js-flags', '--expose-gc');
-app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling');
 
 app.userAgentFallback = app.userAgentFallback.replace(/\s(nymori|Electron)\/\S+/gi, '');
 

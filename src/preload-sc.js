@@ -363,7 +363,9 @@ function registerShortcut(extId, def) {
   };
 }
 
+let lastKeyAt = 0;
 function runShortcut(id) {
+  if (/^player\./.test(id)) lastKeyAt = Date.now();
   if (/^player\.(toggle|prev)$/.test(id)) keyLog(`${id} on ${brief(readState())}`);
   try {
     if (PLAYER_RUN[id]) PLAYER_RUN[id]();
@@ -374,6 +376,36 @@ function runShortcut(id) {
   setTimeout(poll, 150);
 }
 ipcRenderer.on('shortcuts:run', (_e, id) => runShortcut(String(id)));
+
+// Backup route for media keys: Windows' own media controls. Games can switch off app hotkeys
+// while in front, but the keys still reach Windows' media controls, which hand them to us here.
+if (ON_SOUNDCLOUD && navigator.mediaSession) {
+  const ACTIONS = { play: 'play', pause: 'pause', stop: 'pause', nexttrack: 'next', previoustrack: 'prev' };
+  try {
+    // Keep SoundCloud from replacing these handlers with its own.
+    contextBridge.executeInMainWorld({
+      func: (names) => {
+        const proto = MediaSession.prototype;
+        const set = proto.setActionHandler;
+        proto.setActionHandler = function (action, handler) {
+          if (names.includes(action)) return;
+          return set.call(this, action, handler);
+        };
+      },
+      args: [Object.keys(ACTIONS)],
+    });
+    for (const [action, cmd] of Object.entries(ACTIONS)) {
+      navigator.mediaSession.setActionHandler(action, () => {
+        if (Date.now() - lastKeyAt < 500) return;
+        keyLog(`windows media control: ${action}`);
+        player[cmd]();
+        setTimeout(poll, 150);
+      });
+    }
+  } catch (e) {
+    console.error('[nymori] media controls failed', e);
+  }
+}
 
 const NAV_KEYS = /^(Shift\+)?(Tab|Enter|NumpadEnter|Escape|Backspace|Delete|Home|End|PageUp|PageDown|F\d{1,2})$|^Arrow(Up|Down|Left|Right)$/;
 const isEditable = (el) => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || ''));
