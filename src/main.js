@@ -80,6 +80,27 @@ function registerMediaKeys() {
     keyLog(`register ${key}: ${ok ? 'ok' : 'FAILED (another app has it)'}`);
   }
 }
+// Only hold the media keys while nymori is playing (and shortly after a pause), so other apps
+// like a YouTube video get them the rest of the time. Windows' media controls still reach nymori.
+let mediaKeysOn = false;
+let mediaKeysOff = null;
+function mediaKeysFor(playing) {
+  if (playing) {
+    clearTimeout(mediaKeysOff);
+    mediaKeysOff = null;
+    if (!mediaKeysOn) {
+      mediaKeysOn = true;
+      registerMediaKeys();
+    }
+  } else if (mediaKeysOn && !mediaKeysOff) {
+    mediaKeysOff = setTimeout(() => {
+      mediaKeysOff = null;
+      mediaKeysOn = false;
+      for (const key of Object.keys(MEDIA_KEYS)) globalShortcut.unregister(key);
+      keyLog('released media keys (paused)');
+    }, 10 * 1000);
+  }
+}
 
 async function start() {
   updater.setAuto(store.get('updates')?.auto !== false);
@@ -104,7 +125,6 @@ async function start() {
   cloud.init({ store, collect: collectBackup, apply: applyBackup }).catch(() => {});
   nativeTheme.themeSource = content.getTheme(store.get('theme'))?.scheme || 'dark';
   createMainWindow({ hidden: !!splash });
-  registerMediaKeys();
   overlay.init({
     lyricsWanted: (on) => sc && !sc.webContents.isDestroyed() && sc.webContents.send('overlay:lyrics', on),
     changed: (s) => broadcastUi('overlay:settings', s),
@@ -708,6 +728,7 @@ ipcMain.on('player:cmd', (_e, cmd) => {
 ipcMain.on('np:update', (e, data) => {
   if (!sc || e.sender !== sc.webContents) return;
   nowPlaying = data;
+  mediaKeysFor(!!data?.playing);
   rememberSpot(data);
   rpc.update(data);
   social.onPlayer(data);
