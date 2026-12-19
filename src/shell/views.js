@@ -1075,10 +1075,23 @@ function scItem(href) {
   }
   return null;
 }
+let playAfterNav = 0;
 function playItem(href) {
   const b = scItem(href)?.querySelector('.sc-button-play');
-  if (b) b.click();
-  else api.navigate(href);
+  if (b) return b.click();
+  // Not on SoundCloud's page (e.g. an old like): open the song and start it there.
+  api.navigate(href);
+  clearInterval(playAfterNav);
+  const path = href.split('?')[0];
+  const until = Date.now() + 10000;
+  playAfterNav = setInterval(() => {
+    if (Date.now() > until) return clearInterval(playAfterNav);
+    if (location.pathname !== path) return;
+    const btn = trackBtn('play');
+    if (!btn) return;
+    clearInterval(playAfterNav);
+    if (!btn.classList.contains('sc-button-pause')) btn.click();
+  }, 250);
 }
 function go(href) {
   if (href) api.navigate(href);
@@ -1343,6 +1356,114 @@ function catChips(current) {
     chips.appendChild(b);
   }
   return chips;
+}
+
+// All your likes, fetched from SoundCloud in one go, so old likes are a sort or a search away
+// instead of a long scroll that makes SoundCloud load them 24 at a time.
+const allLikes = { items: null, loading: false, failed: false, at: 0, user: '' };
+const LIKES_FRESH = 10 * 60 * 1000;
+function likeItem(x) {
+  const t = x?.track;
+  const href = pathOf(t?.permalink_url);
+  if (!href || !t.title) return null;
+  const d = detailsOf(t);
+  if (!d.year) delete d.year;
+  return {
+    href,
+    title: t.title,
+    sub: t.user?.username || '',
+    subHref: pathOf(t.user?.permalink_url),
+    art: String(t.artwork_url || t.user?.avatar_url || '').replace(/-large\./, '-t200x200.'),
+    round: false,
+    playable: true,
+    ...d,
+  };
+}
+function clientId() {
+  if (!scClientId) {
+    for (const e of performance.getEntriesByType('resource')) {
+      const m = /^https:\/\/api-v2\.soundcloud\.com\/[^#]*[?&]client_id=([\w-]+)/.exec(e.name);
+      if (m) scClientId = m[1];
+    }
+  }
+  return scClientId;
+}
+async function loadAllLikes(force = false) {
+  const me = api.user()?.href || '';
+  if (!me || allLikes.loading) return;
+  if (!force && allLikes.items && allLikes.user === me && Date.now() - allLikes.at < LIKES_FRESH) return;
+  const cid = clientId();
+  if (!cid) return;
+  allLikes.loading = true;
+  allLikes.failed = false;
+  try {
+    const who = await fetch(`https://api-v2.soundcloud.com/resolve?${new URLSearchParams({ url: `https://soundcloud.com${me}`, client_id: cid })}`).then((r) => (r.ok ? r.json() : null));
+    if (!Number.isFinite(who?.id)) throw new Error('no user');
+    const items = [];
+    const seen = new Set();
+    let next = `https://api-v2.soundcloud.com/users/${who.id}/track_likes?${new URLSearchParams({ limit: '200', linked_partitioning: '1', client_id: cid })}`;
+    for (let page = 0; next && page < 100; page++) {
+      const r = await fetch(next);
+      if (!r.ok) throw new Error(`likes ${r.status}`);
+      const j = await r.json();
+      for (const x of j.collection || []) {
+        const it = likeItem(x);
+        if (it && !seen.has(it.href)) {
+          seen.add(it.href);
+          items.push(it);
+        }
+      }
+      next = typeof j.next_href === 'string' && j.next_href.startsWith('https://api-v2.soundcloud.com/') ? j.next_href : '';
+      if (next && !/[?&]client_id=/.test(next)) next += `${next.includes('?') ? '&' : '?'}client_id=${cid}`;
+    }
+    Object.assign(allLikes, { items, at: Date.now(), user: me });
+  } catch (e) {
+    console.warn('[nymori] loading all likes failed', e);
+    allLikes.failed = true;
+  } finally {
+    allLikes.loading = false;
+    if (location.pathname.startsWith('/you/likes')) redraw();
+  }
+}
+
+const SORT_KEY = 'nymori.likesSort';
+let likesSort = (() => {
+  try {
+    return localStorage.getItem(SORT_KEY) === 'oldest' ? 'oldest' : 'recent';
+  } catch {
+    return 'recent';
+  }
+})();
+const LIKES_PAGE = 200;
+let likesLimit = LIKES_PAGE;
+let likesLimitFor = '';
+// 'all' shows the full fetched list (sorting or searching); 'dom' shows what SoundCloud's page has loaded,
+// which keeps playing inside your likes queue.
+function likesMode(m) {
+  if (m.id !== 'likes') return 'dom';
+  const q = (filters.get('likes') || '').trim();
+  return (likesSort === 'oldest' || q) && allLikes.items ? 'all' : 'dom';
+}
+function sortToggle() {
+  const box = el('div', 'view-toggle sort-toggle');
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-label', 'Sort');
+  for (const [mode, label] of [['recent', 'Recent'], ['oldest', 'Oldest']]) {
+    const b = el('button', `vt txt ${likesSort === mode ? 'is-on' : ''}`.trim(), label);
+    b.type = 'button';
+    b.title = mode === 'recent' ? 'Newest likes first' : 'Oldest likes first';
+    b.setAttribute('aria-pressed', String(likesSort === mode));
+    b.addEventListener('click', () => {
+      likesSort = mode;
+      try {
+        localStorage.setItem(SORT_KEY, mode);
+      } catch {}
+      view.scrollTop = 0;
+      redraw();
+    });
+    box.appendChild(b);
+  }
+  return box;
 }
 
 const filters = new Map();
@@ -2066,11 +2187,28 @@ const RENDER = {
   category(m) {
     const c = catOf(m.id);
     const q = (filters.get(m.id) || '').trim().toLowerCase();
-    const shown = m.items.filter((i) => matches(i, q));
-    const out = [catHero(c, m, shown), el('div', 'cat-bar', catChips(m.id), viewToggle(m.id))];
-    if (!m.items.length) return [...out, emptyState(c)];
-    if (!shown.length) return [...out, el('p', 'v-sub no-match', `Nothing matches “${q}” in what’s loaded so far.`)];
     const songs = m.id === 'likes';
+    if (songs) loadAllLikes();
+    const all = likesMode(m) === 'all';
+    let source = m.items;
+    if (all) source = likesSort === 'oldest' ? [...allLikes.items].reverse() : allLikes.items;
+    else if (songs && likesSort === 'oldest') source = [...m.items].reverse();
+    let shown = source.filter((i) => matches(i, q));
+    const total = shown.length;
+    if (all) {
+      const limitKey = `${likesSort}|${q}`;
+      if (limitKey !== likesLimitFor) {
+        likesLimitFor = limitKey;
+        likesLimit = LIKES_PAGE;
+      }
+      shown = shown.slice(0, likesLimit);
+    }
+    const out = [catHero(c, m, shown), el('div', 'cat-bar', catChips(m.id), songs ? sortToggle() : null, viewToggle(m.id))];
+    if (songs && !all && (likesSort === 'oldest' || q)) {
+      out.push(el('p', 'v-sub likes-note', allLikes.loading || (!allLikes.items && !allLikes.failed) ? 'Loading all your likes…' : 'Couldn’t load all your likes, so this only covers what’s loaded so far.'));
+    }
+    if (!m.items.length && !all) return [...out, emptyState(c)];
+    if (!shown.length) return [...out, el('p', 'v-sub no-match', all ? `None of your likes match “${q}”.` : `Nothing matches “${q}” in what’s loaded so far.`)];
     if (viewOf(m.id) === 'list') {
       const list = el('div', 'rows', listHead(songs));
       shown.forEach((item, i) => list.appendChild(keep(`t|${i}|${JSON.stringify(item)}`, () => listRow(item, i, songs))));
@@ -2079,6 +2217,15 @@ const RENDER = {
       const grid = el('div', 'grid');
       for (const item of shown) grid.appendChild(keep(`c|${JSON.stringify(item)}`, () => gridCard(item, songs)));
       out.push(grid);
+    }
+    if (all && total > shown.length) {
+      const more = el('button', 'sc-toggle likes-more', `Show more (${(total - shown.length).toLocaleString()} left)`);
+      more.type = 'button';
+      more.addEventListener('click', () => {
+        likesLimit += LIKES_PAGE * 2;
+        redraw();
+      });
+      out.push(more);
     }
     return out;
   },
@@ -2121,13 +2268,26 @@ const RENDER = {
   },
 };
 
+const ITEM_SEL = '.playableTile, .sound, .searchList__item, .userItem, .soundBadge, .trackItem';
+function playingHrefs() {
+  const set = new Set();
+  for (const b of document.querySelectorAll('.sc-button-pause')) {
+    const item = b.closest(ITEM_SEL);
+    if (item) for (const a of item.querySelectorAll('a[href]')) set.add(a.getAttribute('href'));
+  }
+  const s = api.state();
+  if (s?.playing && /^https:\/\/soundcloud\.com\//.test(s.url || '')) set.add(new URL(s.url).pathname);
+  return set;
+}
 function paintPlaying() {
+  const playing = playingHrefs();
   for (const n of view.querySelectorAll('[data-href]')) {
     if (n.classList.contains('pb')) continue;
-    const on = isPlaying(scItem(n.dataset.href));
+    const on = playing.has(n.dataset.href);
+    if (n.dataset.pp === String(on)) continue;
+    n.dataset.pp = String(on);
     n.classList.toggle('is-playing', on);
-    const p = n.querySelector('.pb svg path');
-    if (p) p.setAttribute('d', on ? PAUSE : PLAY);
+    n.querySelector('.pb svg path')?.setAttribute('d', on ? PAUSE : PLAY);
   }
 }
 
@@ -2210,12 +2370,67 @@ function modalOpen() {
   return false;
 }
 
+// Re-read SoundCloud's page only when its content changed (or every few seconds as a safety net).
+let pageDirty = true;
+let lastRead = 0;
+let watched = null;
+const contentObs = new MutationObserver(() => {
+  pageDirty = true;
+});
+function watchContent() {
+  const c = document.getElementById('content');
+  if (c === watched) return;
+  contentObs.disconnect();
+  watched = c;
+  pageDirty = true;
+  if (c) contentObs.observe(c, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['style', 'href', 'title'] });
+}
+function paintExtras(model) {
+  paintPlaying();
+  paintFriendLikes();
+  paintTrack();
+  paintSet();
+  if ((model.kind === 'list' || model.mix) && !warming && view.scrollHeight - view.clientHeight - view.scrollTop < 600 && document.querySelector('#content .lazyLoadingList')) {
+    scrollTo(0, scMax());
+    dispatchEvent(new Event('scroll'));
+  }
+}
+// When SoundCloud loads more of a list, add the new songs instead of rebuilding the whole page.
+function appendToCategory(model) {
+  const old = lastModel;
+  if (model.kind !== 'category' || old?.kind !== 'category' || old.id !== model.id) return false;
+  if (likesMode(model) === 'all') return true;
+  if ((filters.get(model.id) || '').trim() || (model.id === 'likes' && likesSort === 'oldest')) return false;
+  if (model.items.length <= old.items.length || !old.items.length) return false;
+  for (let i = 0; i < old.items.length; i++) if (old.items[i].href !== model.items[i].href) return false;
+  const songs = model.id === 'likes';
+  const list = viewOf(model.id) === 'list';
+  const box = view.querySelector(list ? '.v-category .rows' : '.v-category .grid');
+  if (!box) return false;
+  for (let i = old.items.length; i < model.items.length; i++) {
+    const item = model.items[i];
+    const k = list ? `t|${i}|${JSON.stringify(item)}` : `c|${JSON.stringify(item)}`;
+    const node = list ? listRow(item, i, songs) : gridCard(item, songs);
+    kept.set(k, node);
+    box.appendChild(node);
+  }
+  return true;
+}
+
 function update() {
   const r = ROUTES.find((x) => x.match.test(location.pathname));
   const why = !r ? 'other page' : app.dataset.layout === 'classic' ? 'classic layout' : pageState.active ? 'extension page'
     : scOwnFor === location.href ? 'asked for SoundCloud' : modalOpen() ? 'dialog open' : '';
   const off = !!why;
   view.dataset.showing = why || 'nymori';
+  watchContent();
+  const pageKey = location.pathname + location.search;
+  if (!off && pageKey === lastKey && lastModel && !view.hidden && !pageDirty && Date.now() - lastRead < 3000) {
+    paintExtras(lastModel);
+    return;
+  }
+  pageDirty = false;
+  lastRead = Date.now();
   let model = null;
   quickGiveUp = false;
   if (!off) {
@@ -2254,18 +2469,13 @@ function update() {
   view.hidden = false;
   document.documentElement.classList.add('cw-own-page');
   const json = JSON.stringify(model);
-  if (key !== lastKey || json !== lastJson) draw(model, key !== lastKey);
+  if (key !== lastKey || json !== lastJson) {
+    if (key !== lastKey || !appendToCategory(model)) draw(model, key !== lastKey);
+  }
   lastKey = key;
   lastJson = json;
   lastModel = model;
-  paintPlaying();
-  paintFriendLikes();
-  paintTrack();
-  paintSet();
-  if ((model.kind === 'list' || model.mix) && !warming && view.scrollHeight - view.clientHeight - view.scrollTop < 600 && document.querySelector('#content .lazyLoadingList')) {
-    scrollTo(0, scMax());
-    dispatchEvent(new Event('scroll'));
-  }
+  paintExtras(model);
   if (json.includes('"art":""')) warmImages(key);
 }
 setInterval(update, 400);
