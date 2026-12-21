@@ -441,10 +441,16 @@ function popupRules(wc, isMainView) {
 
 function watchAuthPopup(child) {
   const wc = child.webContents;
+  let sent = false;
   const toGoogle = (url) => {
     if (!GOOGLE.test(hostOf(url))) return false;
-    if (!child.isDestroyed()) child.close();
-    showSignInHelp();
+    if (sent) return true;
+    sent = true;
+    // Closing a window inside its own navigation event can crash the app.
+    setTimeout(() => {
+      if (!child.isDestroyed()) child.close();
+      showSignInHelp();
+    }, 0);
     return true;
   };
   wc.on('will-navigate', (e) => toGoogle(e.url) && e.preventDefault());

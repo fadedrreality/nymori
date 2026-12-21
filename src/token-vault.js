@@ -12,6 +12,15 @@ let attrs = { secure: true, sameSite: 'no_restriction', httpOnly: false };
 let busy = false;
 
 const vaultFile = () => path.join(app.getPath('userData'), 'session.bin');
+const logFile = () => path.join(app.getPath('userData'), 'auth.log');
+
+function log(msg) {
+  try {
+    const f = logFile();
+    if (fs.existsSync(f) && fs.statSync(f).size > 128 * 1024) fs.renameSync(f, f + '.old');
+    fs.appendFileSync(f, `${new Date().toISOString()} ${msg}\n`);
+  } catch {}
+}
 
 function save(token) {
   current = token;
@@ -64,16 +73,25 @@ async function init(session) {
   } else {
     current = load();
   }
+  log(`start: ${onDisk ? 'cookie' : current ? 'vault' : 'signed out'}`);
   if (current) await installSessionCookie(current);
 
   ses.cookies.on('changed', (_e, cookie, cause, removed) => {
     if (busy || cookie.name !== NAME || !isScDomain(cookie.domain)) return;
     if (removed) {
-      if (cause !== 'overwrite' && cause !== 'expired') forget();
+      log(`removed: ${cause}`);
+      if (cause === 'overwrite') return;
+      // Chromium's own cleanup, not a sign-out: put the login back.
+      if ((cause === 'expired' || cause === 'evicted') && current) {
+        installSessionCookie(current).catch(() => {});
+        return;
+      }
+      forget();
       return;
     }
     if (cookie.session && cookie.value === current) return;
     attrs = { secure: cookie.secure, sameSite: cookie.sameSite, httpOnly: cookie.httpOnly };
+    log(cookie.value === current ? 'refreshed' : 'new login');
     save(cookie.value);
     if (!cookie.session) installSessionCookie(cookie.value).catch(() => {});
   });
@@ -85,6 +103,7 @@ async function setToken(token) {
 }
 
 async function clear() {
+  log('signed out in settings');
   forget();
   busy = true;
   try {
